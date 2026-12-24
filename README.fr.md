@@ -91,7 +91,7 @@ php measure/feuillet.php invite "Libellé" 90   # un lien personnel, valable 90 
 
 Le tableau de bord est à `measure/stats.php` : temps passé devant chaque page sans les absences, parties de page regardées de près, liens suivis, pages où l'on s'arrête, visites par lien personnel.
 
-Ce que l'outil ne fait pas : aucun cookie, aucun tiers, aucune adresse IP gardée, aucune empreinte de l'appareil, aucun mot cherché. Un navigateur qui envoie Global Privacy Control ou Do Not Track n'est pas mesuré. Les anciennes visites s'effacent seules (`keep`).
+Ce que l'outil ne fait pas : aucun cookie, aucun tiers, aucune adresse IP gardée, aucune empreinte de l'appareil, aucun mot cherché. Un navigateur qui envoie Global Privacy Control ou Do Not Track n'est pas mesuré, ni celui où une page de votre site a lancé `localStorage.setItem('feuillet-measure', 'off')` : vous pouvez donc proposer un bouton de refus. Les anciennes visites s'effacent seules (`keep`).
 
 Un lien personnel vous dit ce qu'une personne nommée a lu. Selon votre pays, il faut l'en informer, ou lui demander avant. Vérifiez-le avant de vous en servir. Le formulaire de contact exige votre propre texte de consentement pour la même raison. Sur un serveur autre qu'Apache, bloquez vous-même l'accès à `config.php`, `common.php` et `feuillet.php`.
 

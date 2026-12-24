@@ -91,7 +91,7 @@ php measure/feuillet.php invite "Label" 90    # a personal link, valid 90 days
 
 The dashboard is at `measure/stats.php`: time in front of each page with idle time left out, the parts of a page people zoom in on, links followed, where readers stop, and visits by personal link.
 
-What it does not do: no cookie, no third party, no IP address kept, no fingerprint of the device, no search terms. A browser that sends Global Privacy Control or Do Not Track is not measured. Old visits are erased by themselves (`keep`).
+What it does not do: no cookie, no third party, no IP address kept, no fingerprint of the device, no search terms. A browser that sends Global Privacy Control or Do Not Track is not measured, nor one where a page of your site has run `localStorage.setItem('feuillet-measure', 'off')`, so you can offer a button to refuse. Old visits are erased by themselves (`keep`).
 
 A personal link tells you what one named person read. Depending on your country, you may have to tell them, or ask them first. Check before you use it. The contact form needs your own consent text for the same reason. On a server other than Apache, block access to `config.php`, `common.php` and `feuillet.php` yourself.
 

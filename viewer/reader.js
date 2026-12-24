@@ -982,8 +982,10 @@ try {
   if (!answer.ok) throw new Error(answer.status);
   window.book = new Reader(root, await answer.json());
   const { measure } = window.book.book;
-  // a reader who asks not to be followed is not measured
-  if (measure && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1') {
+  // a reader who asks not to be followed is not measured: by the browser, or by a button on your site that stores this word
+  let refused = navigator.globalPrivacyControl || navigator.doNotTrack === '1';
+  try { refused ||= localStorage.getItem('feuillet-measure') === 'off'; } catch { /* storage closed */ }
+  if (measure && !refused) {
     import('./measure.js').then(({ Measure }) => { window.book.measure = new Measure(window.book, measure); }, () => {});
   }
 } catch (error) {
