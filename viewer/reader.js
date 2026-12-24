@@ -167,6 +167,7 @@ class Reader {
     this.lift = lift;
     this.top = this.centre.y - this.H / 2 - lift;
     this.bookEl.style.transform = `translate3d(${this.centre.x + shift}px,${this.top}px,0)`;
+    this.lure.style.transform = `translateX(${shift - (this.lureAt ?? shift)}px)`; // the words follow the corner
   }
 
   // ---- still pages -----------------------------------------------------------------------------
@@ -798,13 +799,14 @@ class Reader {
     // both notes stand beside the closed book, or under the page when it is alone
     const { x } = this.centre, foot = this.top + this.H;
     this.colophon.style.cssText = this.single ? `left:0;right:0;top:${foot + 24}px;text-align:center` : `left:${x + this.W / 2 + 36}px;top:${foot - 48}px`;
-    if (this.back) this.back.style.cssText = this.single ? `left:50%;transform:translateX(-50%);top:${foot + 24}px` : `left:${x + this.W / 2 + 36}px;top:${foot - (this.luring ? 150 : 44)}px`;
+    if (this.back) this.back.style.cssText = this.single ? `left:50%;transform:translateX(-50%);top:${foot + 24}px` : `left:${x + this.W / 2 + 36}px;top:${foot - 44}px`;
     // beside the corner that lifts; under the page when it is alone, unless a note is already there
     this.lure.hidden = false;
     const edge = x + this.shift + this.W, margin = this.box.width - edge;
     const room = this.single ? this.box.height - foot > 96 && !this.restLift(this.page) : margin > this.lure.firstChild.offsetWidth + 34;
-    this.lure.hidden = !this.luring || !room;
-    this.lure.style.cssText = this.single ? `right:${Math.max(14, margin + 4)}px;top:${foot + 4}px` : `left:${edge + 18}px;bottom:${this.box.height - foot + 6}px`;
+    this.lure.hidden = !this.luring || !room || !!this.back?.isConnected; // one invitation at a time
+    this.lureAt = this.shift;
+    this.lure.style.cssText = this.single ? `right:${Math.max(4, margin - 4)}px;top:${foot + 2}px` : `left:${edge + 18}px;bottom:${this.box.height - foot - 4}px`;
   }
 
   contentsPanel() {
