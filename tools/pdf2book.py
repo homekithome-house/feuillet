@@ -52,6 +52,9 @@ DEFAULTS = {
     "measure": None,        # address that receives the reading figures, e.g. "measure/collect.php"; see server/
     # offer to be contacted after a few pages: {"label", "title", "consent", "url", and if wanted "text", "thanks", "after"}
     "contact": None,
+    "share": True,          # "Share" at the top: the address of the open page; a string gives another address for the book
+    "action": None,         # optional {"label": "Contact us", "url": "..."}: the step you hope for, always in sight
+    "ask": None,            # your own words on the screen that a personal link opens first; see server/
     # signature beside the closed book and at the foot of the contents, never on a page; false turns it off
     "credit": {"label": "Feuillet", "url": "https://github.com/homekithome-house/feuillet"},
 }
@@ -251,7 +254,7 @@ def build(pdf, out, conf):
 
     title = conf["title"] or doc.get_metadata_dict().get("Title") or Path(pdf).stem
     book = {"title": title, "lang": conf["lang"], "count": len(pages), "ratio": pages[0]["ratio"],
-            "pages": pages, "toc": toc, "theme": conf["theme"], "home": conf["home"], "entrance": lay_desk(conf, out), "invite": conf["invite"], "measure": conf["measure"], "contact": conf["contact"], "credit": conf["credit"], "download": None}
+            "pages": pages, "toc": toc, "theme": conf["theme"], "home": conf["home"], "entrance": lay_desk(conf, out), "invite": conf["invite"], "measure": conf["measure"], "contact": conf["contact"], "share": conf["share"], "action": conf["action"], "ask": conf["ask"], "credit": conf["credit"], "download": None}
     if conf["download"]:
         shutil.copy2(pdf, out / Path(pdf).name)
         book["download"] = {"file": Path(pdf).name, "bytes": Path(pdf).stat().st_size}
@@ -327,7 +330,7 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     if a.viewer_only:
         book = json.loads((a.out / "book.json").read_text("utf-8"))
-        book.update({k: conf[k] for k in ("theme", "home", "invite", "measure", "contact", "credit")})
+        book.update({k: conf[k] for k in ("theme", "home", "invite", "measure", "contact", "share", "action", "ask", "credit")})
         book["entrance"] = lay_desk(conf, a.out)
         (a.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")), "utf-8")
         write_html(a.out, conf, book, json.loads((a.out / "text.json").read_text("utf-8"))["pages"])

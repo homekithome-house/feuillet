@@ -4,11 +4,12 @@
 const IDLE = 30e3, LONGEST = 300, EVERY = 15e3, COLS = 4, ROWS = 6;
 
 export class Measure {
-  constructor(reader, url) {
+  constructor(reader, url, token) {
     this.reader = reader;
     this.url = new URL(url, location.href).href;
     this.visit = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    this.token = new URLSearchParams(location.search).get('c')?.match(/^[\w-]{22}$/)?.[0];
+    this.token = token; // given only after the reader agreed
+    this.tag = new URLSearchParams(location.search).get('s')?.match(/^[\w-]{1,40}$/)?.[0]; // "?s=poster": where the link was printed or posted, the same for everybody
     this.touch = matchMedia('(pointer: coarse)').matches;
     this.seq = 0;
     this.last = performance.now();
@@ -21,6 +22,8 @@ export class Measure {
     on('link', (e) => { const l = e.detail; this.note({ k: 'link', p: l.on, to: l.page ? `#${l.page}` : String(l.url).split(/[?#]/)[0].slice(0, 300) }); });
     on('search', () => { clearTimeout(this.typing); this.typing = setTimeout(() => this.note({ k: 'search' }), 1500); });
     on('download', () => this.note({ k: 'download' }));
+    on('share', () => this.note({ k: 'share' }));
+    on('action', (e) => this.note({ k: 'link', p: e.detail.on, to: new URL(e.detail.url, location.href).href.split(/[?#]/)[0].slice(0, 300) }));
     for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(e, () => { this.last = performance.now(); }, { passive: true, capture: true });
     setInterval(() => this.tick(), 1000);
     setInterval(() => this.send(), EVERY);
@@ -65,7 +68,7 @@ export class Measure {
     if (!events.length) return;
     this.events = [];
     this.cells = {};
-    const body = JSON.stringify({ visit: this.visit, seq: this.seq++, token: this.token, touch: this.touch,
+    const body = JSON.stringify({ visit: this.visit, seq: this.seq++, token: this.token, tag: this.tag, touch: this.touch,
       from: document.referrer && new URL(document.referrer).host !== location.host ? new URL(document.referrer).host : '', events });
     if (leaving && navigator.sendBeacon?.(this.url, body)) return;
     fetch(this.url, { method: 'POST', body, keepalive: true, credentials: 'omit' }).catch(() => {});

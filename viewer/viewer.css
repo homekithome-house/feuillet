@@ -77,7 +77,10 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 
 .head { position: absolute; z-index: 1; left: 0; right: 0; top: 0; padding: 17px 24px 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
 .head a, .head span { pointer-events: auto; text-decoration: none; }
-.head .offer { position: absolute; right: 24px; top: 6px; display: flex; align-items: center; letter-spacing: 0; text-transform: none; pointer-events: auto; animation: soft .6s ease-out; }
+.head .ends { position: absolute; right: 12px; top: 5px; display: flex; align-items: center; font-size: var(--label-size); letter-spacing: 0; text-transform: none; pointer-events: auto; }
+.ends button, .ends a { height: 44px; padding: 0 12px; display: inline-flex; align-items: center; white-space: nowrap; }
+.ends button:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.head .offer { display: flex; align-items: center; animation: soft .6s ease-out; }
 .offer[hidden] { display: none; }
 .offer button { padding: 10px 6px; font-size: var(--label-size); }
 .offer button:first-child { text-decoration: underline; text-underline-offset: 5px; }
@@ -188,6 +191,12 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .reader .back:hover { text-decoration-thickness: 2px; }
 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre-line; }
+.ask { position: absolute; inset: 0; margin: auto; width: min(100% - 48px, 30em); height: fit-content; line-height: 1.55; outline: none; }
+.ask h1 { font: 400 30px/1.2 var(--display); margin: 0 0 16px; }
+.ask h1 span { display: inline-block; } /* a long title breaks after its comma */
+.ask p { margin: 0 0 28px; }
+.ask div { display: flex; flex-wrap: wrap; gap: 12px; }
+.ask button { flex: 1 0 9em; min-height: 48px; border: 1px solid var(--ink); }
 .failed { margin: 30vh auto 0; text-align: center; }
 
 /* ---- phone ---- */
@@ -195,6 +204,9 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
   .stage { padding: 44px 0 calc(60px + env(safe-area-inset-bottom)); }
   .side { display: none; }
   .head { padding: 13px 18px 0; }
+  .head .ends { right: 8px; top: 0; }
+  .ends button, .ends a { padding: 0 10px; }
+  .head:has(.offer:not([hidden])) > :first-child { visibility: hidden; } /* no room for both: the offer takes the place of the name */
   .bar { height: calc(56px + env(safe-area-inset-bottom)); padding: 0 6px env(safe-area-inset-bottom); display: flex; justify-content: space-between; }
   .bar button { padding: 0 10px; }
   .bar .sign, .bar .full, .bar .pdf, .bar .wide { display: none; }

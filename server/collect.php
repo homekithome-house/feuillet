@@ -15,8 +15,9 @@ $v = run('SELECT id, seq FROM visits WHERE code = ?', [$in['visit']])->fetch();
 if ($v && ($in['seq'] <= $v['seq'] || $in['seq'] > 4000)) { db()->commit(); stop(204); }
 if (!$v) {
     $from = is_string($in['from'] ?? null) && preg_match('/^[a-z0-9.:-]{1,120}$/i', $in['from']) ? strtolower($in['from']) : '';
-    run('INSERT INTO visits(code, started, last, seq, source, touch, invite) VALUES(?, ?, ?, -1, ?, ?, ?)',
-        [$in['visit'], time(), time(), $from, (int) !empty($in['touch']), invite($in['token'] ?? null)]);
+    $tag = is_string($in['tag'] ?? null) && preg_match('/^[\w-]{1,40}$/', $in['tag']) ? strtolower($in['tag']) : '';
+    run('INSERT INTO visits(code, started, last, seq, source, touch, invite, tag) VALUES(?, ?, ?, -1, ?, ?, ?, ?)',
+        [$in['visit'], time(), time(), $from, (int) !empty($in['touch']), invite($in['token'] ?? null), $tag]);
     $v = ['id' => (int) db()->lastInsertId()];
     if (random_int(1, 50) === 1) purge();
 }
@@ -45,6 +46,7 @@ foreach ($events as $e) {
             break;
         case 'zoom': run('UPDATE visits SET zooms = zooms + 1 WHERE id = ?', [$id]); break;
         case 'search': run('UPDATE visits SET searches = searches + 1 WHERE id = ?', [$id]); break;
+        case 'share': run('UPDATE visits SET shares = shares + 1 WHERE id = ?', [$id]); break;
         case 'download': run('UPDATE visits SET downloads = downloads + 1 WHERE id = ?', [$id]); break;
     }
 }

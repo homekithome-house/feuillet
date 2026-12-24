@@ -54,11 +54,14 @@ Put them in a JSON file and pass it with `--config`. All are optional.
 | `home` | none | Link back to your site: `{"label": "My site", "url": "https://…"}` |
 | `entrance` | on | On the first page, the book lands on a table and opens. `{"desk": "table.jpg"}` lays your own picture of a table, `{"open": false}` leaves the book closed, `false` turns the scene off. A click or a key cuts it short |
 | `invite` | on | The words "Catch me" beside the lifting corner, until a page has been turned by hand. Your own text, or `false` |
+| `share` | on | "Share" at the top: the share sheet of the phone, or the address of the open page copied. An address in its place is shared instead of the current one, `false` removes the button |
+| `action` | none | The step you hope for, always in sight at the top: `{"label": "Contact us", "url": "https://…"}` |
+| `ask` | built-in text | Your own words on the screen that a personal link opens first. See below |
 | `measure` | off | Address that receives the reading figures, for example `measure/collect.php`. See below |
 | `contact` | off | An offer to be contacted, shown at the top after a few pages: `label`, `title`, `consent` and `url`, and if you want `text`, `thanks` and `after` (4 pages) |
 | `credit` | on | The line "Read with Feuillet" beside the closed book and at the foot of the contents. `false` removes it |
 
-After changing `theme`, `home`, `entrance`, `invite`, `measure`, `contact` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
+After changing `theme`, `home`, `entrance`, `invite`, `share`, `action`, `ask`, `measure`, `contact` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
 
 ## Listening to the reader
 
@@ -68,7 +71,7 @@ The page sends DOM events that you can connect to your own statistics. Nothing l
 document.addEventListener('book:page', e => console.log(e.detail));
 ```
 
-The events are `book:page`, `book:zoom`, `book:link` and `book:search`.
+The events are `book:page`, `book:zoom`, `book:link`, `book:search`, `book:share`, `book:action` and `book:download`.
 
 ## Limits
 
@@ -89,7 +92,11 @@ php measure/feuillet.php key                  # choose the key of the dashboard
 php measure/feuillet.php invite "Label" 90    # a personal link, valid 90 days
 ```
 
-The dashboard is at `measure/stats.php`: time in front of each page with idle time left out, the parts of a page people zoom in on, links followed, where readers stop, and visits by personal link.
+The dashboard is at `measure/stats.php`: serious readings (two minutes, or ten pages) and contacts (contact link, phone, mail), time by chapter and by page with idle time left out, the parts of a page people zoom in on, links followed, shares, where readers come from, where they stop, and visits by personal link. A button there leaves your own device out of the count.
+
+Add a label to each address you print or post, `?s=poster` or `?s=instagram`, and the dashboard tells them apart.
+
+A personal link opens a screen that asks first. Nothing is sent before the answer, and a no opens the same book without any measure.
 
 What it does not do: no cookie, no third party, no IP address kept, no fingerprint of the device, no search terms. A browser that sends Global Privacy Control or Do Not Track is not measured, nor one where a page of your site has run `localStorage.setItem('feuillet-measure', 'off')`, so you can offer a button to refuse. Old visits are erased by themselves (`keep`).
 

@@ -31,17 +31,21 @@ function db(): PDO
     if ($db) return $db;
     $dir = conf()['data'];
     if (!is_dir($dir) && !mkdir($dir, 0700, true)) stop(503, 'data folder unavailable');
-    $db = new PDO("sqlite:$dir/feuillet.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-    $db->exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=4000; PRAGMA foreign_keys=ON;
+    $db = new PDO("sqlite:$dir/feuillet.sqlite", null, null, [PDO::ATTR_TIMEOUT => 4, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    $db->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, hash TEXT UNIQUE, label TEXT, created INTEGER, expires INTEGER);
       CREATE TABLE IF NOT EXISTS visits(id INTEGER PRIMARY KEY, code TEXT UNIQUE, started INTEGER, last INTEGER, seq INTEGER, source TEXT, touch INTEGER,
-        invite INTEGER REFERENCES invites(id) ON DELETE SET NULL, zooms INTEGER DEFAULT 0, searches INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0);
+        invite INTEGER REFERENCES invites(id) ON DELETE SET NULL, zooms INTEGER DEFAULT 0, searches INTEGER DEFAULT 0, downloads INTEGER DEFAULT 0,
+        tag TEXT, shares INTEGER DEFAULT 0);
       CREATE TABLE IF NOT EXISTS steps(id INTEGER PRIMARY KEY, visit INTEGER REFERENCES visits(id) ON DELETE CASCADE, page INTEGER, beside INTEGER, seconds INTEGER);
       CREATE TABLE IF NOT EXISTS looks(visit INTEGER REFERENCES visits(id) ON DELETE CASCADE, page INTEGER, cell INTEGER, seconds INTEGER, PRIMARY KEY(visit, page, cell));
       CREATE TABLE IF NOT EXISTS links(visit INTEGER REFERENCES visits(id) ON DELETE CASCADE, page INTEGER, target TEXT);
       CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY, created INTEGER, name TEXT, reach TEXT, consent TEXT, invite INTEGER REFERENCES invites(id) ON DELETE SET NULL);
       CREATE TABLE IF NOT EXISTS hits(what TEXT, at INTEGER);
       CREATE INDEX IF NOT EXISTS steps_visit ON steps(visit); CREATE INDEX IF NOT EXISTS visits_started ON visits(started);');
+    if (!in_array('tag', array_column($db->query('PRAGMA table_info(visits)')->fetchAll(), 'name'), true)) {   // made by an earlier version
+        $db->exec("ALTER TABLE visits ADD COLUMN tag TEXT; ALTER TABLE visits ADD COLUMN shares INTEGER DEFAULT 0");
+    }
     return $db;
 }
 

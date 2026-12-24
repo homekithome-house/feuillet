@@ -54,11 +54,14 @@ Dans un fichier JSON passé par `--config`. Tous sont facultatifs.
 | `home` | aucun | Lien vers votre site : `{"label": "Mon site", "url": "https://…"}` |
 | `entrance` | allumé | À la première page, le livre tombe sur une table et s'ouvre. `{"desk": "table.jpg"}` pose votre propre image de table, `{"open": false}` laisse le livre fermé, `false` éteint la scène. Un clic ou une touche la coupe |
 | `invite` | allumé | Les mots « Attrapez-moi » à côté du coin qui se soulève, jusqu'à la première page tournée à la main. Votre propre texte, ou `false` |
+| `share` | allumé | « Partager » en haut : la feuille de partage du téléphone, ou l'adresse de la page ouverte copiée. Une adresse à la place est partagée au lieu de l'adresse en cours, `false` retire le bouton |
+| `action` | aucun | Le geste que vous espérez, toujours visible en haut : `{"label": "Nous contacter", "url": "https://…"}` |
+| `ask` | texte fourni | Vos propres mots sur l'écran qu'un lien personnel ouvre d'abord. Voir plus bas |
 | `measure` | éteint | Adresse qui reçoit les chiffres de lecture, par exemple `measure/collect.php`. Voir plus bas |
 | `contact` | éteint | Une offre d'être recontacté, affichée en haut après quelques pages : `label`, `title`, `consent` et `url`, et si vous voulez `text`, `thanks` et `after` (4 pages) |
 | `credit` | allumé | La ligne « Lu avec Feuillet » à côté du livre refermé et au pied du sommaire. `false` la retire |
 
-Après un changement de `theme`, `home`, `entrance`, `invite`, `measure`, `contact` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
+Après un changement de `theme`, `home`, `entrance`, `invite`, `share`, `action`, `ask`, `measure`, `contact` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
 
 ## Écouter la liseuse
 
@@ -68,7 +71,7 @@ La page émet des événements DOM à relier à vos propres statistiques. Rien n
 document.addEventListener('book:page', e => console.log(e.detail));
 ```
 
-Les événements sont `book:page`, `book:zoom`, `book:link` et `book:search`.
+Les événements sont `book:page`, `book:zoom`, `book:link`, `book:search`, `book:share`, `book:action` et `book:download`.
 
 ## Limites
 
@@ -89,7 +92,11 @@ php measure/feuillet.php key                   # choisir la clé du tableau de b
 php measure/feuillet.php invite "Libellé" 90   # un lien personnel, valable 90 jours
 ```
 
-Le tableau de bord est à `measure/stats.php` : temps passé devant chaque page sans les absences, parties de page regardées de près, liens suivis, pages où l'on s'arrête, visites par lien personnel.
+Le tableau de bord est à `measure/stats.php` : lectures sérieuses (deux minutes, ou dix pages) et prises de contact (lien de contact, téléphone, mail), temps par chapitre et par page sans les absences, parties de page regardées de près, liens suivis, partages, origine des lecteurs, pages où l'on s'arrête, visites par lien personnel. Un bouton y retire votre propre appareil du compte.
+
+Ajoutez une étiquette à chaque adresse imprimée ou publiée, `?s=affiche` ou `?s=instagram`, et le tableau de bord les distingue.
+
+Un lien personnel ouvre un écran qui demande d'abord l'accord. Rien n'est envoyé avant la réponse, et un non ouvre le même livre sans aucune mesure.
 
 Ce que l'outil ne fait pas : aucun cookie, aucun tiers, aucune adresse IP gardée, aucune empreinte de l'appareil, aucun mot cherché. Un navigateur qui envoie Global Privacy Control ou Do Not Track n'est pas mesuré, ni celui où une page de votre site a lancé `localStorage.setItem('feuillet-measure', 'off')` : vous pouvez donc proposer un bouton de refus. Les anciennes visites s'effacent seules (`keep`).
 

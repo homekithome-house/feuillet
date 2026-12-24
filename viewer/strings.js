@@ -6,7 +6,8 @@ export const STRINGS = {
     next: 'Next page', previous: 'Previous page', close: 'Close', toolbar: 'Reader', book: 'Book. Use the arrow keys to turn the pages.',
     page: 'Page', of: 'of', openPages: 'Choose a page', searchLabel: 'Search in the book',
     noResult: 'No page contains these words.', results: (n) => (n === 1 ? '1 page' : `${n} pages`),
-    here: 'open', goTo: (n) => `Go to page ${n}`, newWindow: 'opens in a new window', failed: 'This book could not be opened.', mb: 'MB', kb: 'kB',
+    here: 'open', goTo: (n) => `Go to page ${n}`, newWindow: 'opens in a new window', share: 'Share', copied: 'Link copied', notCopied: 'Not copied', shareTag: 'share',
+    ask: 'This link was sent to you personally. May its sender see which pages you look at? If you say no, the book opens all the same and nothing is measured.', agree: 'I agree', refuse: 'No, thank you', failed: 'This book could not be opened.', mb: 'MB', kb: 'kB',
   },
   fr: {
     contents: 'Sommaire', pages: 'Pages', search: 'Rechercher', zoom: 'Zoom', zoomIn: 'Agrandir', zoomOut: 'Réduire',
@@ -15,6 +16,7 @@ export const STRINGS = {
     next: 'Page suivante', previous: 'Page précédente', close: 'Fermer', toolbar: 'Lecture', book: 'Livre. Les flèches du clavier tournent les pages.',
     page: 'Page', of: 'sur', openPages: 'Choisir une page', searchLabel: 'Rechercher dans le livre',
     noResult: 'Aucune page ne contient ces mots.', results: (n) => (n === 1 ? '1 page' : `${n} pages`),
-    here: 'ouverte', goTo: (n) => `Aller à la page ${n}`, newWindow: 'nouvelle fenêtre', failed: 'Ce livre n’a pas pu s’ouvrir.', mb: 'Mo', kb: 'Ko',
+    here: 'ouverte', goTo: (n) => `Aller à la page ${n}`, newWindow: 'nouvelle fenêtre', share: 'Partager', copied: 'Lien copié', notCopied: 'Copie refusée', shareTag: 'partage',
+    ask: 'Ce lien vous a été envoyé personnellement. Acceptez-vous que son expéditeur voie les pages que vous regardez ? Si vous refusez, le livre s’ouvre de la même façon et rien n’est mesuré.', agree: 'J’accepte', refuse: 'Non merci', failed: 'Ce livre n’a pas pu s’ouvrir.', mb: 'Mo', kb: 'Ko',
   },
 };

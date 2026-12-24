@@ -2,7 +2,8 @@
 declare(strict_types=1);
 require __DIR__ . '/common.php';
 
-header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+$nonce = base64_encode(random_bytes(12));
+header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 header('X-Robots-Tag: noindex');
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
@@ -49,8 +50,8 @@ dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22p
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{font-weight:400;color:var(--q);font-size:14px;text-align:left}th,td{padding:9px 18px 9px 0;border-bottom:1px solid var(--r);vertical-align:top}.n{text-align:right}
 .bar{display:block;height:9px;background:var(--b);min-width:2px}td.w{width:45%;vertical-align:middle}
 .maps{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:26px 20px}figure{margin:0}figcaption{font-size:14px;color:var(--q);margin-top:6px}
-.map{position:relative;background-size:100% 100%;aspect-ratio:var(--a);display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(6,1fr)}.map img{position:absolute;inset:0;width:100%;height:100%;filter:grayscale(1) contrast(.6) brightness(1.25)}
-.map span{position:relative;display:grid;place-items:center;font-size:13px;font-weight:600;color:#fff;background:rgba(20,18,15,var(--o))}
+.map{position:relative;background-size:100% 100%;aspect-ratio:var(--a);display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(6,1fr)}.map img{position:absolute;inset:0;width:100%;height:100%;filter:grayscale(1)}
+.map span{position:relative;display:grid;place-items:center;background:rgba(20,18,15,var(--o))}.map b{min-width:22px;padding:2px 5px;text-align:center;font-size:13px;font-weight:600;color:#fff;background:#1b1916}
 input,button{font:inherit;color:inherit;background:none;border:1px solid var(--q);padding:10px 14px;border-radius:0}button{cursor:pointer}td button{padding:2px 8px;font-size:14px}form{display:inline}
 :focus-visible{outline:2px solid var(--i);outline-offset:3px}label{display:block;margin:24px 0 6px}
 CSS;
@@ -85,10 +86,12 @@ $reads = run("SELECT v.*, i.label, sum(s.seconds) total, count(s.id) steps, max(
 $n = count($reads);
 $ids = implode(',', array_map('intval', array_column($reads, 'id'))) ?: '0';
 $pages = array_fill(1, $last, ['s' => 0.0, 'v' => []]);
+$opened = [];
 foreach (run("SELECT visit, page, beside, seconds FROM steps WHERE visit IN ($ids)") as $s) {
     foreach (array_filter([$s['page'], $s['beside']]) as $p) {   // two open pages share the time
         $pages[$p]['s'] += $s['seconds'] / ($s['beside'] ? 2 : 1);
         $pages[$p]['v'][$s['visit']] = 1;
+        $opened[$s['visit']][$p] = 1;
     }
 }
 $exits = array_count_values(array_column($reads, 'left_at'));
@@ -96,8 +99,29 @@ $looks = [];
 foreach (run("SELECT page, cell, sum(seconds) s FROM looks WHERE visit IN ($ids) GROUP BY page, cell") as $l) $looks[$l['page']][$l['cell']] = $l['s'];
 uasort($looks, fn($a, $b) => max($b) <=> max($a));
 $links = run("SELECT page, target, count(*) n, count(DISTINCT visit) r FROM links WHERE visit IN ($ids) GROUP BY page, target ORDER BY n DESC LIMIT 40")->fetchAll();
-$sources = array_count_values(array_map(fn($r) => $r['source'] ?: $t('direct', 'accès direct'), $reads));
-arsort($sources);
+// a serious reading: two minutes, or ten pages. A step towards you: the action of the book, a phone number or an e-mail address
+$goal = isset($book['action']['url']) ? preg_split('/[?#]/', $book['action']['url'])[0] : '';
+$steps = [];
+foreach (run("SELECT DISTINCT visit, target FROM links WHERE visit IN ($ids)") as $l) if (($goal !== '' && $l['target'] === $goal) || preg_match('/^(tel|mailto):/', $l['target'])) $steps[$l['visit']] = 1;
+$sources = [];
+$serious = 0;
+foreach ($reads as $r) {
+    $s = &$sources[$r['tag'] ?: ($r['source'] ?: $t('unknown', 'origine inconnue'))];
+    $s ??= [0, 0, 0];
+    $long = $r['total'] >= 120 || count($opened[$r['id']] ?? []) >= 10;
+    $serious += (int) $long;
+    $s[0]++; $s[1] += (int) $long; $s[2] += isset($steps[$r['id']]) ? 1 : 0;
+    unset($s);
+}
+uasort($sources, fn($a, $b) => $b <=> $a);
+// the chapters: each runs to the next line of the contents
+$parts = [];
+$toc = array_values(array_filter($book['toc'], fn($c) => $c['level'] <= 1));
+foreach ($toc as $i => $c) {
+    $in = array_slice($pages, $c['page'] - 1, max(1, ($toc[$i + 1]['page'] ?? $last + 1) - $c['page']), true);
+    $who_read = array_reduce($in, fn($a, $v) => $a + $v['v'], []);
+    if ($who_read) $parts[] = $c + ['s' => array_sum(array_column($in, 's')), 'v' => count($who_read)];
+}
 $here = fn(array $q) => 'stats.php?' . $e(http_build_query($q));
 
 echo $head, '<h1>', $e($book['title']), '</h1><p>', $t('What was read. No cookie, no address kept.', 'Ce qui a été lu. Aucun cookie, aucune adresse gardée.'), '</p><nav>';
@@ -106,16 +130,28 @@ if ($who) echo '<a href="', $here(['days' => $days]), '">', $t('Back to all read
 echo '</nav>';
 if ($who) echo '<h2>', $e(run('SELECT label FROM invites WHERE id = ?', [$who])->fetchColumn()), '</h2>';
 
-$done = count(array_filter($reads, fn($r) => $r['far'] >= $last - 1));
 $seen = array_map(fn($r) => (int) $r['far'], $reads);
-$facts = [$t('Readings', 'Lectures') => $num($n), $t('Usual time', 'Temps habituel') => $time($middle(array_column($reads, 'total'))),
-    $t('Usual furthest page', 'Page atteinte, d’habitude') => $num($middle($seen)) . ' / ' . $last, $t('Read to the end', 'Allées au bout') => $n ? round(100 * $done / $n) . ' %' : '0 %',
-    $t('On a phone or tablet', 'Au téléphone ou à la tablette') => $n ? round(100 * array_sum(array_column($reads, 'touch')) / $n) . ' %' : '0 %', $t('Zooms', 'Zooms') => $num(array_sum(array_column($reads, 'zooms')))];
+$facts = [$t('Readings', 'Lectures') => $num($n), $t('Serious readings', 'Lectures sérieuses') => $num($serious), $t('Contacts', 'Prises de contact') => $num(count($steps)),
+    $t('Usual time', 'Temps habituel') => $time($middle(array_column($reads, 'total'))),
+    $t('Usual furthest page', 'Page atteinte, d’habitude') => $num($middle($seen)) . ' / ' . $last,
+    $t('On a phone or tablet', 'Au téléphone ou à la tablette') => $n ? round(100 * array_sum(array_column($reads, 'touch')) / $n) . ' %' : '0 %', $t('Zooms', 'Zooms') => $num(array_sum(array_column($reads, 'zooms'))),
+    $t('Shared', 'Partages') => $num(array_sum(array_column($reads, 'shares')))];
 echo '<dl>';
 foreach ($facts as $k => $v) echo "<div><dt>$k</dt><dd>$v</dd></div>";
-echo '</dl>';
+echo '</dl><p style="margin-top:26px">', $t('Serious: two minutes or more, or ten pages. A contact: your contact link, a phone number or an e-mail address was followed.', 'Sérieuse : deux minutes ou plus, ou dix pages. Une prise de contact : le lien de contact, un téléphone ou un mail a été suivi.'), '</p>';
 if (!$n) { echo '<h2>', $t('No reading yet', 'Aucune lecture pour l’instant'), '</h2>'; }
 
+if ($parts) {
+    $most = max(1, ...array_column($parts, 's'));
+    echo '<h2>', $t('Chapter by chapter', 'Chapitre par chapitre'), '</h2><div class="scroll"><table><tr><th>', $t('Chapter', 'Chapitre'), '<th>', $t('Time', 'Temps'), '<th class="n">', $t('Total', 'Total'), '<th class="n">', $t('Readers', 'Lecteurs'), '</tr>';
+    foreach ($parts as $c) echo '<tr><td', $c['level'] ? ' style="padding-left:22px"' : '', '><a href="../#page-', $c['page'], '">', $e($c['title']), '</a><td class=w><span class=bar style="width:', round(100 * $c['s'] / $most, 1), '%"></span><td class=n>', $time($c['s']), '<td class=n>', $c['v'], '</tr>';
+    echo '</table></div>';
+}
+if ($sources && !$who) {
+    echo '<h2>', $t('Where they come from', 'D’où ils viennent'), '</h2><p>', $t('Add ?s=poster to the address you print or post, and that word shows here.', 'Ajoutez ?s=affiche à l’adresse que vous imprimez ou publiez, et ce mot apparaît ici.'), '</p><div class="scroll"><table><tr><th>', $t('From', 'Origine'), '<th class="n">', $t('Readings', 'Lectures'), '<th class="n">', $t('Serious', 'Sérieuses'), '<th class="n">', $t('Contacts', 'Prises de contact'), '</tr>';
+    foreach (array_slice($sources, 0, 20, true) as $s => $c) echo '<tr><td>', $e($s), '<td class=n>', implode('<td class=n>', $c), '</tr>';
+    echo '</table></div>';
+}
 if ($n) {
     $most = max(1, ...array_column($pages, 's'));
     echo '<h2>', $t('Page by page', 'Page par page'), '</h2><p>', $t('Time in front of each page, idle time left out. Two open pages share the time.', 'Temps passé devant chaque page, sans les absences. Deux pages ouvertes se partagent le temps.'),
@@ -131,7 +167,7 @@ if ($looks) {
     foreach (array_slice($looks, 0, 12, true) as $p => $cells) {
         $top = max($cells);
         echo '<figure><div class="map" style="--a:', round($book['pages'][$p - 1]['ratio'], 4), '"><img alt="" src="../thumbs/', str_pad((string) $p, 3, '0', STR_PAD_LEFT), '.webp">';
-        for ($i = 0; $i < COLS * ROWS; $i++) { $s = $cells[$i] ?? 0; echo '<span style="--o:', $s ? round(.3 + .35 * $s / $top, 2) : 0, '">', $s ?: '', '</span>'; }
+        for ($i = 0; $i < COLS * ROWS; $i++) { $s = $cells[$i] ?? 0; echo '<span style="--o:', $s ? round(.1 + .4 * $s / $top, 2) : 0, '">', $s ? "<b>$s</b>" : '', '</span>'; }
         echo '</div><figcaption>', $t('Page', 'Page'), " $p</figcaption></figure>";
     }
     echo '</div>';
@@ -139,11 +175,6 @@ if ($looks) {
 if ($links) {
     echo '<h2>', $t('Links followed', 'Liens suivis'), '</h2><div class="scroll"><table><tr><th>', $t('To', 'Vers'), '<th class="n">', $t('From page', 'Depuis la page'), '<th class="n">', $t('Clicks', 'Clics'), '<th class="n">', $t('Readers', 'Lecteurs'), '</tr>';
     foreach ($links as $l) echo '<tr><td>', $e($l['target'][0] === '#' ? $t('page ', 'page ') . substr($l['target'], 1) : $l['target']), "<td class=n>{$l['page']}<td class=n>{$l['n']}<td class=n>{$l['r']}</tr>";
-    echo '</table></div>';
-}
-if ($sources && !$who) {
-    echo '<h2>', $t('Where they come from', 'D’où ils viennent'), '</h2><div class="scroll"><table>';
-    foreach (array_slice($sources, 0, 15, true) as $s => $c) echo '<tr><td>', $e($s), "<td class=n>$c</tr>";
     echo '</table></div>';
 }
 if ($who) {
@@ -167,4 +198,7 @@ if ($who) {
         echo '</table></div>';
     }
 }
+// your own readings would drown the others: this browser can step out of the count
+echo '<h2>', $t('This device', 'Cet appareil'), '</h2><p><button id="mine" data-on="', $t('Do not count this device', 'Ne pas compter cet appareil'), '" data-off="', $t('Count this device again', 'Compter de nouveau cet appareil'), '"></button></p>',
+    "<script nonce=\"$nonce\">{const b=document.getElementById('mine'),k='feuillet-measure',off=()=>localStorage.getItem(k)==='off',say=()=>{b.textContent=off()?b.dataset.off:b.dataset.on};b.onclick=()=>{off()?localStorage.removeItem(k):localStorage.setItem(k,'off');say()};say()}</script>";
 echo '<p style="margin-top:56px"><form method="post"><input type="hidden" name="form" value="', $_SESSION['form'], '"><button name="leave" value="1">', $t('Close the dashboard', 'Fermer le tableau de bord'), '</button></form></p></html>';

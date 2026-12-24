@@ -27,7 +27,7 @@ switch ($act) {
         if (!$a) stop(1, 'A label is needed.');
         $token = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         run('INSERT INTO invites(hash, label, created, expires) VALUES(?, ?, ?, ?)', [hash('sha256', $token), $a, time(), time() + 86400 * max(1, (int) ($b ?: 90))]);
-        echo rtrim(conf()['address'], '/') . "/?c=$token\n";   // shown once: only its imprint is kept
+        echo rtrim(conf()['address'], '/') . "/#c=$token\n";   // shown once: only its imprint is kept
         break;
     case 'list':
         foreach (run('SELECT i.*, count(v.id) n FROM invites i LEFT JOIN visits v ON v.invite = i.id GROUP BY i.id ORDER BY i.id') as $i) {

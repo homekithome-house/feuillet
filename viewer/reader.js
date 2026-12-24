@@ -119,8 +119,11 @@ class Reader {
       this.offer = $('div', { className: 'offer' }, this.tabs0,
         button('×', () => { this.offered = 'no'; this.offer.hidden = true; if (this.open === 'contact') this.closePanel(); this.stage.focus(); }, { className: 'dismiss', 'aria-label': t.dismiss }));
       this.offer.hidden = true;
-      this.head.append(this.offer);
     }
+    const { action } = book;
+    this.head.append($('div', { className: 'ends' }, ...[this.offer,
+      book.share !== false && (this.share = button(t.share, () => this.sharePage())),
+      action && $('a', { href: action.url, onclick: () => this.emit('action', { on: this.spread(this.page).find(Boolean), url: action.url }) }, action.label)].filter(Boolean)));
 
     this.tabs = {
       contents: button(t.contents, () => this.toggle('contents'), { 'aria-expanded': 'false' }),
@@ -777,6 +780,18 @@ class Reader {
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
   }
 
+  // the address of the open page: the share sheet of a phone, the clipboard elsewhere
+  async sharePage() {
+    const { t } = this, page = this.spread(this.page).find(Boolean);
+    const url = (typeof this.book.share === 'string' ? this.book.share : location.origin + location.pathname) + (this.book.measure ? `?s=${t.shareTag}` : '') + (page > 1 ? `#page-${page}` : '');
+    const say = (words) => { this.share.textContent = this.live.textContent = words; clearTimeout(this.said); this.said = setTimeout(() => { this.share.textContent = t.share; }, 2400); };
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: document.title, url });
+      else { await navigator.clipboard.writeText(url); say(t.copied); }
+      this.emit('share', { on: page });
+    } catch (error) { if (error?.name !== 'AbortError') say(t.notCopied); }
+  }
+
   fromHash() {
     const n = Number(location.hash.match(/^#(?:page-)?(\d+)(?:&|$)/)?.[1]);
     return n >= 1 && n <= this.count ? n : 0;
@@ -890,7 +905,7 @@ class Reader {
       send.disabled = true;
       status.textContent = '';
       try {
-        const answer = await fetch(c.url, { method: 'POST', credentials: 'omit', body: JSON.stringify({ name: name.lastChild.value, reach: reach.lastChild.value, website: trap.value, agreed: agree.checked, token: this.measure?.token || new URLSearchParams(location.search).get('c') }) });
+        const answer = await fetch(c.url, { method: 'POST', credentials: 'omit', body: JSON.stringify({ name: name.lastChild.value, reach: reach.lastChild.value, website: trap.value, agreed: agree.checked, token: this.measure?.token }) });
         if (answer.status === 422) { status.textContent = t.checkReach; reach.lastChild.focus(); return; }
         if (!answer.ok) throw new Error(answer.status);
         this.offered = 'yes';
@@ -976,17 +991,36 @@ class Reader {
   }
 }
 
+// A personal link says who reads. Nothing is sent, and nobody is named, before this reader agrees.
+const agree = (root, book) => new Promise((done) => {
+  const t = STRINGS[book.lang.slice(0, 2)] || STRINGS.en;
+  for (const [k, v] of Object.entries(book.theme || {})) root.style.setProperty(`--${k}`, v);
+  root.className = 'reader';
+  const answer = (yes) => () => { box.remove(); done(yes); };
+  const box = $('section', { className: 'ask', role: 'dialog', 'aria-labelledby': 'ask', tabIndex: -1 }, $('h1', {}, ...book.title.split(/(?<=,) /).flatMap((part) => [$('span', {}, part), ' '])), $('p', { id: 'ask' }, book.ask || t.ask),
+    $('div', {}, $('button', { type: 'button', onclick: answer(true) }, t.agree), $('button', { type: 'button', onclick: answer(false) }, t.refuse)));
+  root.append(box);
+  box.focus();
+});
+
 const root = document.getElementById('reader');
 try {
   const answer = await fetch('book.json');
   if (!answer.ok) throw new Error(answer.status);
-  window.book = new Reader(root, await answer.json());
-  const { measure } = window.book.book;
+  const data = await answer.json(), { measure } = data;
   // a reader who asks not to be followed is not measured: by the browser, or by a button on your site that stores this word
   let refused = navigator.globalPrivacyControl || navigator.doNotTrack === '1';
   try { refused ||= localStorage.getItem('feuillet-measure') === 'off'; } catch { /* storage closed */ }
+  // "#c=…": this part of an address is never sent to a server; it leaves the bar at once, so a copied address names nobody
+  const token = location.hash.match(/[#&]c=([\w-]{22})(?:&|$)/)?.[1];
+  if (token) history.replaceState(null, '', location.pathname + location.search);
+  if (token && measure && !refused && !await agree(root, data)) {
+    refused = true;
+    try { localStorage.setItem('feuillet-measure', 'off'); } catch { /* storage closed */ }
+  }
+  window.book = new Reader(root, data);
   if (measure && !refused) {
-    import('./measure.js').then(({ Measure }) => { window.book.measure = new Measure(window.book, measure); }, () => {});
+    import('./measure.js').then(({ Measure }) => { window.book.measure = new Measure(window.book, measure, token); }, () => {});
   }
 } catch (error) {
   console.error(error);
