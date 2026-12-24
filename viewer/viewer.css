@@ -75,8 +75,24 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .quiet .head, .quiet .bar, .quiet .side { opacity: 0; }
 .quiet .bar:focus-within, .quiet .side:focus-visible, .quiet .head:focus-within { opacity: 1; }
 
-.head { position: absolute; left: 0; right: 0; top: 0; padding: 17px 24px 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
+.head { position: absolute; z-index: 1; left: 0; right: 0; top: 0; padding: 17px 24px 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
 .head a, .head span { pointer-events: auto; text-decoration: none; }
+.head .offer { position: absolute; right: 24px; top: 6px; display: flex; align-items: center; letter-spacing: 0; text-transform: none; pointer-events: auto; animation: soft .6s ease-out; }
+.offer[hidden] { display: none; }
+.offer button { padding: 10px 6px; font-size: var(--label-size); }
+.offer button:first-child { text-decoration: underline; text-underline-offset: 5px; }
+.offer .dismiss { min-width: 40px; font-size: 20px; line-height: 1; margin-right: -12px; }
+.contact-form { padding: 6px 24px 32px; }
+.contact-form p { line-height: 1.5; margin: 0 0 20px; }
+.contact-form label { display: block; margin: 0 0 22px; }
+.contact-form label span { font-size: 15px; line-height: 1.45; }
+.panel .contact-form input:not([type=checkbox]) { display: block; width: 100%; margin: 0; }
+.panel .contact-form .agree { display: flex; gap: 12px; align-items: flex-start; }
+.panel .contact-form .agree input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--ink); }
+.panel .contact-form .send { padding: 12px 26px; border: 1px solid var(--ink); }
+.contact-form .send:disabled { opacity: .5; }
+.contact-form .status { margin: 16px 0 0; }
+.contact-form .thanks { font: 400 22px/1.35 var(--display); outline: none; }
 .head a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 .bar {

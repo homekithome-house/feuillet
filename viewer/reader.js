@@ -89,6 +89,13 @@ class Reader {
 
     this.head = $('header', { className: 'head' }, book.home
       ? $('a', { href: book.home.url }, book.home.label) : $('span', {}, book.title));
+    if (book.contact) {
+      this.tabs0 = button(book.contact.label, () => this.toggle('contact'), { 'aria-expanded': 'false' });
+      this.offer = $('div', { className: 'offer' }, this.tabs0,
+        button('×', () => { this.offered = 'no'; this.offer.hidden = true; if (this.open === 'contact') this.closePanel(); this.stage.focus(); }, { className: 'dismiss', 'aria-label': t.dismiss }));
+      this.offer.hidden = true;
+      this.head.append(this.offer);
+    }
 
     this.tabs = {
       contents: button(t.contents, () => this.toggle('contents'), { 'aria-expanded': 'false' }),
@@ -96,6 +103,7 @@ class Reader {
       search: button(t.search, () => this.toggle('search'), { 'aria-expanded': 'false' }),
     };
     this.tabs.text = button(t.text, () => this.toggle('text'), { 'aria-expanded': 'false', className: 'wide' });
+    if (this.tabs0) Object.defineProperty(this.tabs, 'contact', { value: this.tabs0 }); // opened from the top line, not from the bar
     if (!book.toc.length) this.tabs.contents.hidden = true;
     this.counter = button('', () => this.toggle('pages'), { className: 'counter', title: t.openPages });
     this.minus = button('−', () => this.zoomBy(1 / 1.5), { 'aria-label': t.zoomOut, className: 'sign' });
@@ -103,7 +111,7 @@ class Reader {
     this.zoomLabel = button(t.zoom, () => (this.view.z > 1 ? this.unzoom() : this.zoomBy(2.2)), { className: 'zoom-label', 'aria-pressed': 'false' });
     this.full = button(t.fullscreen, () => this.fullscreen(), { className: 'full' });
     if (!document.fullscreenEnabled) this.full.hidden = true;
-    const pdf = () => book.download && $('a', { href: encodeURI(book.download.file), download: '', className: 'pdf',
+    const pdf = () => book.download && $('a', { href: encodeURI(book.download.file), download: '', className: 'pdf', onclick: () => this.emit('download'),
       'aria-label': `${t.download}, ${weight(book.download.bytes, t)}` }, 'PDF');
     this.bar = $('nav', { className: 'bar', 'aria-label': t.toolbar },
       $('div', { className: 'group' }, ...Object.values(this.tabs)),
@@ -234,6 +242,7 @@ class Reader {
     this.mark();
     this.panel.refresh?.();
     this.turns = (this.turns ?? -1) + 1;
+    if (this.offer && !this.offered && this.turns >= (this.book.contact.after ?? 4)) this.offer.hidden = false;
     this.sign();
     this.emit('page', { pages: seen });
     clearTimeout(this.ahead);
@@ -634,7 +643,7 @@ class Reader {
       const a = e.target.closest('a');
       if (!a) return;
       if (performance.now() - (this.muteClick || 0) < 60) { e.preventDefault(); return; }
-      this.emit('link', { from: this.spread(this.page).filter(Boolean), ...a.link });
+      this.emit('link', { on: a.closest('.page').n, ...a.link });
       if (a.link.page) { e.preventDefault(); if (this.view.z > 1) this.unzoom(); this.go(a.link.page); }
     }, true);
 
@@ -759,9 +768,9 @@ class Reader {
     this.open = name;
     this.tabs[name].setAttribute('aria-expanded', 'true');
     this.panel.className = `panel ${name}`;
-    this.panel.setAttribute('aria-label', this.t[name]);
+    this.panel.setAttribute('aria-label', name === 'contact' ? this.book.contact.title : this.t[name]);
     const close = $('button', { type: 'button', className: 'close', onclick: () => this.closePanel(true) }, this.t.close);
-    this.panel.replaceChildren($('div', { className: 'panel-head' }, $('h2', {}, this.t[name]), close));
+    this.panel.replaceChildren($('div', { className: 'panel-head' }, $('h2', {}, name === 'contact' ? this.book.contact.title : this.t[name]), close));
     this.panel.refresh = this[`${name}Panel`]();
     this.panel.hidden = false;
     this.panel.refresh?.();
@@ -839,6 +848,34 @@ class Reader {
     });
     this.panel.append($('div', { className: 'scroll' }, ...rows));
     return () => rows.forEach((row, i) => (groups[i].includes(this.page) ? row.setAttribute('aria-current', 'page') : row.removeAttribute('aria-current')));
+  }
+
+  // the reader leaves a name and a way to be reached, only if they want to
+  contactPanel() {
+    const { t } = this, c = this.book.contact;
+    const field = (label, props) => $('label', {}, $('span', {}, label), $('input', { required: true, ...props }));
+    const agree = $('input', { type: 'checkbox', required: true });
+    const trap = $('input', { name: 'website', tabIndex: -1, autocomplete: 'off', className: 'unseen', 'aria-hidden': 'true' });
+    const name = field(t.yourName, { autocomplete: 'name', maxLength: 120 }), reach = field(t.yourReach, { autocomplete: 'email', maxLength: 160 });
+    const status = $('p', { className: 'status', role: 'status' }), send = $('button', { type: 'submit', className: 'send' }, t.send);
+    const form = $('form', { className: 'scroll contact-form' }, ...(c.text ? [$('p', {}, c.text)] : []), name, reach, trap,
+      $('label', { className: 'agree' }, agree, $('span', {}, c.consent)), send, status);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      send.disabled = true;
+      status.textContent = '';
+      try {
+        const answer = await fetch(c.url, { method: 'POST', credentials: 'omit', body: JSON.stringify({ name: name.lastChild.value, reach: reach.lastChild.value, website: trap.value, agreed: agree.checked, token: this.measure?.token || new URLSearchParams(location.search).get('c') }) });
+        if (answer.status === 422) { status.textContent = t.checkReach; reach.lastChild.focus(); return; }
+        if (!answer.ok) throw new Error(answer.status);
+        this.offered = 'yes';
+        this.offer.hidden = true;
+        form.replaceChildren($('p', { className: 'thanks', role: 'status', tabIndex: -1 }, c.thanks || t.thanks));
+        form.firstChild.focus();
+      } catch { status.textContent = t.notSent; } finally { send.disabled = false; }
+    };
+    this.panel.append(form);
+    return null;
   }
 
   searchPanel() {
@@ -919,6 +956,11 @@ try {
   const answer = await fetch('book.json');
   if (!answer.ok) throw new Error(answer.status);
   window.book = new Reader(root, await answer.json());
+  const { measure } = window.book.book;
+  // a reader who asks not to be followed is not measured
+  if (measure && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1') {
+    import('./measure.js').then(({ Measure }) => { window.book.measure = new Measure(window.book, measure); }, () => {});
+  }
 } catch (error) {
   console.error(error);
   const t = STRINGS[document.documentElement.lang.slice(0, 2)] || STRINGS.en;

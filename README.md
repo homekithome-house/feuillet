@@ -53,9 +53,11 @@ Put them in a JSON file and pass it with `--config`. All are optional.
 | `stylesheet` | none | Your own CSS file. A `fonts` folder beside it is copied too |
 | `home` | none | Link back to your site: `{"label": "My site", "url": "https://…"}` |
 | `invite` | on | The words "Catch me" beside the lifting corner, until a page has been turned by hand. Your own text, or `false` |
+| `measure` | off | Address that receives the reading figures, for example `measure/collect.php`. See below |
+| `contact` | off | An offer to be contacted, shown at the top after a few pages: `label`, `title`, `consent` and `url`, and if you want `text`, `thanks` and `after` (4 pages) |
 | `credit` | on | The line "Read with Feuillet" beside the closed book and at the foot of the contents. `false` removes it |
 
-After changing `theme`, `home`, `invite` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
+After changing `theme`, `home`, `invite`, `measure`, `contact` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
 
 ## Listening to the reader
 
@@ -76,6 +78,21 @@ The events are `book:page`, `book:zoom`, `book:link` and `book:search`.
 ## Working on it
 
 `node --test` checks the geometry of the sheet. `python3 example/fables.py <path to Chrome>` rebuilds the example PDF.
+
+## Measure the reading (optional)
+
+The book works without it. If your host runs PHP 8.1 or later with SQLite, which most shared hosts do, copy `server/` next to the book as `measure/`, copy `config.sample.php` to `config.php`, set a data folder that the web cannot reach, and add `"measure": "measure/collect.php"` to the settings.
+
+```sh
+php measure/feuillet.php key                  # choose the key of the dashboard
+php measure/feuillet.php invite "Label" 90    # a personal link, valid 90 days
+```
+
+The dashboard is at `measure/stats.php`: time in front of each page with idle time left out, the parts of a page people zoom in on, links followed, where readers stop, and visits by personal link.
+
+What it does not do: no cookie, no third party, no IP address kept, no fingerprint of the device, no search terms. A browser that sends Global Privacy Control or Do Not Track is not measured. Old visits are erased by themselves (`keep`).
+
+A personal link tells you what one named person read. Depending on your country, you may have to tell them, or ask them first. Check before you use it. The contact form needs your own consent text for the same reason. On a server other than Apache, block access to `config.php`, `common.php` and `feuillet.php` yourself.
 
 ## Licence
 

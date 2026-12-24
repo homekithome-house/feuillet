@@ -53,9 +53,11 @@ Dans un fichier JSON passé par `--config`. Tous sont facultatifs.
 | `stylesheet` | aucun | Votre feuille CSS. Un dossier `fonts` placé à côté est copié aussi |
 | `home` | aucun | Lien vers votre site : `{"label": "Mon site", "url": "https://…"}` |
 | `invite` | allumé | Les mots « Attrapez-moi » à côté du coin qui se soulève, jusqu'à la première page tournée à la main. Votre propre texte, ou `false` |
+| `measure` | éteint | Adresse qui reçoit les chiffres de lecture, par exemple `measure/collect.php`. Voir plus bas |
+| `contact` | éteint | Une offre d'être recontacté, affichée en haut après quelques pages : `label`, `title`, `consent` et `url`, et si vous voulez `text`, `thanks` et `after` (4 pages) |
 | `credit` | allumé | La ligne « Lu avec Feuillet » à côté du livre refermé et au pied du sommaire. `false` la retire |
 
-Après un changement de `theme`, `home`, `invite` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
+Après un changement de `theme`, `home`, `invite`, `measure`, `contact` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
 
 ## Écouter la liseuse
 
@@ -76,6 +78,21 @@ Les événements sont `book:page`, `book:zoom`, `book:link` et `book:search`.
 ## Y travailler
 
 `node --test` contrôle la géométrie de la feuille. `python3 example/fables.py <chemin de Chrome>` refait le PDF d'exemple.
+
+## Mesurer la lecture (facultatif)
+
+Le livre marche sans. Si votre hébergeur propose PHP 8.1 ou plus avec SQLite, ce que font la plupart des hébergements mutualisés, copiez `server/` à côté du livre sous le nom `measure/`, copiez `config.sample.php` en `config.php`, indiquez un dossier de données que le web ne peut pas atteindre, et ajoutez `"measure": "measure/collect.php"` aux réglages.
+
+```sh
+php measure/feuillet.php key                   # choisir la clé du tableau de bord
+php measure/feuillet.php invite "Libellé" 90   # un lien personnel, valable 90 jours
+```
+
+Le tableau de bord est à `measure/stats.php` : temps passé devant chaque page sans les absences, parties de page regardées de près, liens suivis, pages où l'on s'arrête, visites par lien personnel.
+
+Ce que l'outil ne fait pas : aucun cookie, aucun tiers, aucune adresse IP gardée, aucune empreinte de l'appareil, aucun mot cherché. Un navigateur qui envoie Global Privacy Control ou Do Not Track n'est pas mesuré. Les anciennes visites s'effacent seules (`keep`).
+
+Un lien personnel vous dit ce qu'une personne nommée a lu. Selon votre pays, il faut l'en informer, ou lui demander avant. Vérifiez-le avant de vous en servir. Le formulaire de contact exige votre propre texte de consentement pour la même raison. Sur un serveur autre qu'Apache, bloquez vous-même l'accès à `config.php`, `common.php` et `feuillet.php`.
 
 ## Licence
 

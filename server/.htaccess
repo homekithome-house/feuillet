@@ -1,0 +1,3 @@
+<FilesMatch "^(common|config.*|feuillet)\.php$">
+  Require all denied
+</FilesMatch>

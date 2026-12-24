@@ -47,6 +47,9 @@ DEFAULTS = {
     "stylesheet": None,     # optional CSS file (fonts...), copied with its folder "fonts"
     "invite": True,         # words beside the corner until a page is turned by hand; your own text, or false
     "home": None,           # optional {"label": "...", "url": "..."}: link back to your site
+    "measure": None,        # address that receives the reading figures, e.g. "measure/collect.php"; see server/
+    # offer to be contacted after a few pages: {"label", "title", "consent", "url", and if wanted "text", "thanks", "after"}
+    "contact": None,
     # signature beside the closed book and at the foot of the contents, never on a page; false turns it off
     "credit": {"label": "Feuillet", "url": "https://github.com/homekithome-house/feuillet"},
 }
@@ -60,6 +63,9 @@ def read_config(path):
         if unknown:
             sys.exit(f"Unknown setting(s) in {path}: {', '.join(sorted(unknown))}")
         conf.update(given)
+    missing = {"label", "title", "consent", "url"} - set(conf["contact"] or {}) if conf["contact"] else set()
+    if missing:
+        sys.exit(f"contact: missing {', '.join(sorted(missing))}")
     return conf
 
 
@@ -243,7 +249,7 @@ def build(pdf, out, conf):
 
     title = conf["title"] or doc.get_metadata_dict().get("Title") or Path(pdf).stem
     book = {"title": title, "lang": conf["lang"], "count": len(pages), "ratio": pages[0]["ratio"],
-            "pages": pages, "toc": toc, "theme": conf["theme"], "home": conf["home"], "invite": conf["invite"], "credit": conf["credit"], "download": None}
+            "pages": pages, "toc": toc, "theme": conf["theme"], "home": conf["home"], "invite": conf["invite"], "measure": conf["measure"], "contact": conf["contact"], "credit": conf["credit"], "download": None}
     if conf["download"]:
         shutil.copy2(pdf, out / Path(pdf).name)
         book["download"] = {"file": Path(pdf).name, "bytes": Path(pdf).stat().st_size}
@@ -309,7 +315,7 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     if a.viewer_only:
         book = json.loads((a.out / "book.json").read_text("utf-8"))
-        book.update({k: conf[k] for k in ("theme", "home", "invite", "credit")})
+        book.update({k: conf[k] for k in ("theme", "home", "invite", "measure", "contact", "credit")})
         (a.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")), "utf-8")
         write_html(a.out, conf, book, json.loads((a.out / "text.json").read_text("utf-8"))["pages"])
     else:
