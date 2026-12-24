@@ -36,9 +36,12 @@ class Reader {
       this.leaf.onready = () => { if (this.turning) this.paint(); };
     } catch { this.leaf = null; }
     this.page = this.fromHash() || 1;
+    const asked = new URLSearchParams(location.hash.slice(1)).get('q');
+    if (asked) this.asked = { page: this.page, query: this.query = fold(asked.trim()) };
     this.layout();
     this.show();
     this.listen();
+    this.resume();
     this.invite();
   }
 
@@ -86,6 +89,7 @@ class Reader {
       pages: button(t.pages, () => this.toggle('pages'), { 'aria-expanded': 'false' }),
       search: button(t.search, () => this.toggle('search'), { 'aria-expanded': 'false' }),
     };
+    this.tabs.text = button(t.text, () => this.toggle('text'), { 'aria-expanded': 'false', className: 'wide' });
     if (!book.toc.length) this.tabs.contents.hidden = true;
     this.counter = button('', () => this.toggle('pages'), { className: 'counter', title: t.openPages });
     this.minus = button('−', () => this.zoomBy(1 / 1.5), { 'aria-label': t.zoomOut, className: 'sign' });
@@ -98,11 +102,14 @@ class Reader {
     this.bar = $('nav', { className: 'bar', 'aria-label': t.toolbar },
       $('div', { className: 'group' }, ...Object.values(this.tabs)),
       this.counter,
-      $('div', { className: 'group end' }, this.minus, this.zoomLabel, this.plus, this.full, ...(book.download ? [pdf()] : [])));
+      $('div', { className: 'group end' }, $('div', { className: 'group zoom', role: 'group', 'aria-label': t.zoom }, this.minus, this.zoomLabel, this.plus), this.full, ...(book.download ? [pdf()] : [])));
 
     this.panel = $('aside', { className: 'panel', tabIndex: -1 });
     this.panel.hidden = true;
-    root.append(this.head, this.stage, this.prev, this.next, this.panel, this.bar, this.words, this.live);
+    this.colophon = this.credit('colophon');
+    this.glance = $('div', { className: 'glance', 'aria-hidden': 'true' });
+    this.glance.hidden = true;
+    root.append(this.head, this.stage, this.prev, this.next, this.colophon, this.glance, this.panel, this.bar, this.words, this.live);
     this.root = root;
   }
 
@@ -119,7 +126,8 @@ class Reader {
     this.single = double < alone * 0.72 && box.width < 1000;
     this.H = Math.floor(this.single ? alone : double);
     this.W = Math.round(this.H * ratio);
-    this.centre = { x: pad('left') + w / 2, y: pad('top') + h / 2 };
+    // alone on a tall screen, the page sits under the header and leaves the empty space near the thumb
+    this.centre = { x: pad('left') + w / 2, y: pad('top') + (this.single ? this.H : h) / 2 };
     this.root.classList.toggle('single', this.single);
     const force = this.single ? 0 : 1;
     this.gutter = force;
@@ -189,6 +197,8 @@ class Reader {
 
   show() {
     const [l, r] = this.spread(this.page);
+    this.peek();
+    if (this.asked && this.asked.page !== this.page) { if (this.query === this.asked.query) this.query = null; this.asked = null; }
     this.fill(this.left, l);
     this.fill(this.right, r);
     this.place(this.restShift([l, r]));
@@ -206,30 +216,36 @@ class Reader {
     if (this.view.z > 1) this.sharpen();
     this.mark();
     this.panel.refresh?.();
+    this.sign();
     this.emit('page', { pages: seen });
+    this.remember();
     clearTimeout(this.ahead);
     this.ahead = setTimeout(() => this.prepare(), 60);
   }
 
   prepare() {
-    const near = [this.neighbour(1), this.neighbour(-1)].filter(Boolean).map((n) => this.spread(n));
+    const after = this.neighbour(1), stride = this.single ? 1 : 2;
+    const near = [after, this.neighbour(-1), after && after + stride <= this.count ? after + stride : 0].filter(Boolean).map((n) => this.spread(n));
     for (const n of [...this.spread(this.page), ...near.flat()].filter(Boolean)) {
       if (this.leaf) this.leaf.prepare(n);
       const i = new Image();
       i.src = `pages/${three(n)}.webp`;
     }
     if (!this.textLoading) {
-      this.textLoading = fetch('text.json').then((r) => r.json()).then((d) => { this.text = d.pages; this.mark(); this.panel.refresh?.(); }).catch(() => {});
+      this.textLoading = fetch('text.json').then((r) => r.json()).then((d) => {
+        // the printed page number is not part of the sentence
+        this.text = d.pages.map((p, i) => ({ ...p, text: p.text.trimEnd().replace(new RegExp(`\\s${[...String(i + 1)].join(' ?')}$|^${[...String(i + 1)].join(' ?')}$`), '') }));
+        this.mark(); this.panel.refresh?.(); }).catch(() => {});
     }
   }
 
   // thickness of the paper on each side, as in a real book
   edges(n) {
     if (this.single) { this.edgeL.style.width = this.edgeR.style.width = 0; return; }
-    const most = clamp(this.count / 11, 2, 9), done = (n - 1) / Math.max(1, this.count - 1);
+    const most = clamp(this.count / 5, 6, 14), done = (n - 1) / Math.max(1, this.count - 1);
     const [l, r] = this.spread(n);
-    this.edgeL.style.width = `${l && r ? Math.round(most * done) : 0}px`;
-    this.edgeR.style.width = `${l && r ? Math.round(most * (1 - done)) : 0}px`;
+    this.edgeL.style.width = `${l && r ? Math.round(3 + (most - 3) * done) : 0}px`;
+    this.edgeR.style.width = `${l && r ? Math.round(3 + (most - 3) * (1 - done)) : 0}px`;
   }
 
   // ---- turning ---------------------------------------------------------------------------------
@@ -241,7 +257,7 @@ class Reader {
     return l || 1;
   }
 
-  step(way) { const n = this.neighbour(way); if (n) this.go(n); }
+  step(way) { if (this.turning?.complete) this.finish(); const n = this.neighbour(way); if (n) this.go(n); }
 
   go(n) {
     n = clamp(Math.round(n), 1, this.count);
@@ -258,7 +274,7 @@ class Reader {
     const hurried = performance.now() - (this.lastGo || 0) < 700;
     this.lastGo = performance.now();
     this.begin(n, this.H * 0.9);
-    this.release(true, hurried ? 420 : 950, easeInOut, this.H * 0.13);
+    this.release(true, hurried ? 420 : 760, easeInOut, this.H * 0.13);
   }
 
   begin(n, gy) {
@@ -284,7 +300,7 @@ class Reader {
     const T = this.turning;
     const done = clamp((this.W - T.px) / (2 * this.W), 0, 1);
     this.place(T.from + (T.to - T.from) * done);
-    this.leaf.draw({ ...T, gutter: this.gutter, fade: this.single ? clamp((1 - done) * 5, 0, 1) : 1 });
+    this.leaf.draw({ ...T, gutter: this.gutter, fade: this.single ? clamp((1 - done) * 5, 0, 1) : 1, ghost: this.single ? 0.12 : 0 });
   }
 
   // let go of the leaf: it falls on the side of `complete`
@@ -358,6 +374,33 @@ class Reader {
   }
 
   hideHint() { clearTimeout(this.hint); }
+
+  // the reader comes back: offer the page they left, kept in this browser only
+  get place0() { return `book:${location.pathname}`; }
+
+  remember() {
+    try { if (this.page > 2) localStorage.setItem(this.place0, this.page); else if (this.moved) localStorage.removeItem(this.place0); } catch { /* private window */ }
+    if (this.moved) this.back?.remove();
+    this.moved = true;
+  }
+
+  resume() {
+    let n = 0;
+    try { n = Number(localStorage.getItem(this.place0)); } catch { /* private window */ }
+    if (this.page !== 1 || !(n > 2 && n <= this.count)) return;
+    this.back = $('button', { type: 'button', className: 'back', onclick: () => { this.back.remove(); this.go(n); this.stage.focus(); } }, this.t.resume(n));
+    this.bar.before(this.back);
+  }
+
+  // a reference to a page shows that page before the click
+  peek(a) {
+    this.glance.hidden = !a;
+    if (!a) return;
+    const n = a.link.page, r = a.getBoundingClientRect(), w = 132, h = w / this.book.pages[n - 1].ratio;
+    this.glance.replaceChildren($('img', { alt: '', src: `thumbs/${three(n)}.webp` }), $('span', {}, `${this.t.page} ${n}`));
+    const room = r.top > h + 60;
+    this.glance.style.cssText = `width:${w}px;left:${clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8)}px;top:${room ? r.top - h - 44 : r.bottom + 12}px`;
+  }
 
   // ---- zoom ------------------------------------------------------------------------------------
 
@@ -536,7 +579,7 @@ class Reader {
         ArrowRight: () => this.step(1), PageDown: () => this.step(1), ArrowLeft: () => this.step(-1), PageUp: () => this.step(-1),
         ' ': () => this.step(e.shiftKey ? -1 : 1), Home: () => this.go(1), End: () => this.go(this.count),
         '+': () => this.zoomBy(1.5), '=': () => this.zoomBy(1.5), '-': () => this.zoomBy(1 / 1.5), 0: () => this.unzoom(),
-        f: () => this.fullscreen(),
+        f: () => this.fullscreen(), t: () => this.toggle('text'),
         Escape: () => (this.panel.hidden ? this.unzoom() : this.closePanel(true)),
       }[e.key];
       if (!act || (e.key === ' ' && onButton)) return;
@@ -559,11 +602,15 @@ class Reader {
       this.full.textContent = document.fullscreenElement ? this.t.exitFullscreen : this.t.fullscreen;
     });
     document.addEventListener('mouseleave', () => this.unpeel());
+    stage.addEventListener('focusin', (e) => this.peek(e.target.link?.page && e.target.matches(':focus-visible') ? e.target : null));
+    stage.addEventListener('focusout', () => this.peek());
     this.applyZoom();
     this.wake(true);
   }
 
   hover(e, q) {
+    const over = e.target.closest?.('.over a');
+    this.peek(over?.link.page && this.view.z === 1 && !this.turning?.way ? over : null);
     if (this.single || this.view.z > 1 || !e.target.closest?.('.stage') || e.target.closest('a')) { this.unpeel(); return; }
     const zone = this.W * 0.17;
     const top = q.y < zone, corner = q.y > -10 && q.y < this.H + 10 && (top || q.y > this.H - zone);
@@ -612,7 +659,7 @@ class Reader {
   }
 
   fromHash() {
-    const n = Number(location.hash.match(/^#(?:page-)?(\d+)$/)?.[1]);
+    const n = Number(location.hash.match(/^#(?:page-)?(\d+)(?:&|$)/)?.[1]);
     return n >= 1 && n <= this.count ? n : 0;
   }
 
@@ -654,13 +701,27 @@ class Reader {
     this.go(n);
   }
 
+  // who made the reader: never on the book, only beside it once it is closed, and at the foot of the contents
+  credit(className) {
+    const c = this.book.credit;
+    const p = $('p', { className }, ...(c ? [`${this.t.madeWith} `, $('a', { href: c.url, target: '_blank', rel: 'noopener nofollow' }, c.label)] : []));
+    p.hidden = !c;
+    return p;
+  }
+
+  sign() {
+    this.colophon.hidden = !this.book.credit || this.page < this.count;
+    const { x, y } = this.centre;
+    this.colophon.style.cssText = this.single ? `left:0;right:0;top:${y + this.H / 2 + 18}px;text-align:center` : `left:${x + this.W / 2 + 36}px;top:${y + this.H / 2 - 48}px`;
+  }
+
   contentsPanel() {
     const { toc } = this.book;
     const rows = toc.map((entry) => $('button', { type: 'button', className: `row level-${Math.min(entry.level, 2)}`, onclick: () => this.leaveFor(entry.page) },
       $('span', {}, entry.title), $('span', { className: 'number' }, entry.page)));
-    const foot = $('p', { className: 'foot' }, $('a', { href: 'text.html' }, this.t.textVersion));
+    const foot = $('p', { className: 'foot' }, $('button', { type: 'button', onclick: () => this.toggle('text') }, this.t.readText));
     if (this.book.download) foot.prepend($('a', { href: encodeURI(this.book.download.file), download: '' }, `${this.t.download} (${Math.round(this.book.download.bytes / 1e6)} ${this.t.mb})`));
-    this.panel.append($('div', { className: 'scroll' }, ...rows, foot));
+    this.panel.append($('div', { className: 'scroll' }, ...rows, foot, this.credit('foot by')));
     return () => {
       const last = Math.max(...this.spread(this.page));
       let here = -1;
@@ -717,6 +778,22 @@ class Reader {
     };
     input.addEventListener('input', run);
     return run;
+  }
+
+  // the words of the open pages, at a size that suits the reader
+  textPanel() {
+    const body = $('div', { className: 'scroll prose' });
+    this.panel.append(body);
+    let shown = '';
+    return () => {
+      const seen = this.spread(this.page).filter(Boolean);
+      if (!this.text || shown === String(seen)) return;
+      shown = String(seen);
+      body.replaceChildren(...seen.flatMap((n) => [$('h3', {}, `${this.t.page} ${n}`),
+        ...(this.text[n - 1].text.trim() ? this.text[n - 1].text.trim().split(/\n\s*\n/) : [this.t.noText]).map((p) => $('p', {}, p.trim()))]),
+      $('p', { className: 'foot' }, $('a', { href: 'text.html' }, this.t.textVersion)));
+      body.scrollTop = 0;
+    };
   }
 
   // text of the open pages for screen readers, and frames around the words found
