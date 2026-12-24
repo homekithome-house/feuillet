@@ -1,0 +1,755 @@
+import { Leaf, gutterCss } from './leaf.js';
+import { STRINGS } from './strings.js';
+
+const $ = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k in node && k !== 'style') node[k] = v; else node.setAttribute(k, v);
+  }
+  node.append(...children);
+  return node;
+};
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const three = (n) => String(n).padStart(3, '0');
+const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’']/g, "'").toLowerCase();
+const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const easeOut = (t) => 1 - (1 - t) ** 3;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const MAX_ZOOM = 4;
+
+class Reader {
+  constructor(root, book) {
+    this.book = book;
+    this.count = book.count;
+    this.t = STRINGS[book.lang.slice(0, 2)] || STRINGS.en;
+    this.page = 1;
+    this.shift = 0;
+    this.view = { z: 1, x: 0, y: 0 };
+    for (const [k, v] of Object.entries(book.theme || {})) root.style.setProperty(`--${k}`, v);
+    this.build(root);
+    try {
+      this.leaf = new Leaf(this.canvas, {
+        url: (n) => `pages/${three(n)}.webp`,
+        paper: this.paperColor(root),
+        keep: matchMedia('(pointer: coarse)').matches ? 6 : 10,
+      });
+      this.leaf.onready = () => { if (this.turning) this.paint(); };
+    } catch { this.leaf = null; }
+    this.page = this.fromHash() || 1;
+    this.layout();
+    this.show();
+    this.listen();
+    this.invite();
+  }
+
+  paperColor(root) {
+    const m = getComputedStyle(this.stage).getPropertyValue('--paper').trim().match(/^#(..)(..)(..)$/);
+    return m ? m.slice(1).map((h) => parseInt(h, 16) / 255) : undefined;
+  }
+
+  // ---- structure -------------------------------------------------------------------------------
+
+  build(root) {
+    const { t, book } = this;
+    root.className = 'reader';
+    const button = (label, act, extra = {}) => $('button', { type: 'button', onclick: act, ...extra }, label);
+
+    const slot = (side) => {
+      const s = $('div', { className: `page ${side}` });
+      s.still = $('img', { alt: '', draggable: false, decoding: 'sync' });
+      s.sharp = $('img', { alt: '', draggable: false, className: 'sharp' });
+      s.over = $('div', { className: 'over' });
+      s.gutter = $('div', { className: 'gutter' });
+      s.append(s.still, s.sharp, s.gutter, s.over);
+      return s;
+    };
+    this.left = slot('left');
+    this.right = slot('right');
+    this.canvas = $('canvas', { 'aria-hidden': 'true' });
+    this.canvas.hidden = true;
+    this.edgeL = $('div', { className: 'edge left' });
+    this.edgeR = $('div', { className: 'edge right' });
+    this.bookEl = $('div', { className: 'book' }, this.edgeL, this.edgeR, this.left, this.right, this.canvas);
+    this.zoomEl = $('div', { className: 'zoomed' }, this.bookEl);
+    this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl);
+    this.words = $('div', { className: 'unseen' });
+    this.live = $('div', { className: 'unseen', 'aria-live': 'polite' });
+
+    this.prev = button('', () => this.step(-1), { className: 'side prev', 'aria-label': t.previous });
+    this.next = button('', () => this.step(1), { className: 'side next', 'aria-label': t.next });
+
+    this.head = $('header', { className: 'head' }, book.home
+      ? $('a', { href: book.home.url }, book.home.label) : $('span', {}, book.title));
+
+    this.tabs = {
+      contents: button(t.contents, () => this.toggle('contents'), { 'aria-expanded': 'false' }),
+      pages: button(t.pages, () => this.toggle('pages'), { 'aria-expanded': 'false' }),
+      search: button(t.search, () => this.toggle('search'), { 'aria-expanded': 'false' }),
+    };
+    if (!book.toc.length) this.tabs.contents.hidden = true;
+    this.counter = button('', () => this.toggle('pages'), { className: 'counter', title: t.openPages });
+    this.minus = button('−', () => this.zoomBy(1 / 1.5), { 'aria-label': t.zoomOut, className: 'sign' });
+    this.plus = button('+', () => this.zoomBy(1.5), { 'aria-label': t.zoomIn, className: 'sign' });
+    this.zoomLabel = button(t.zoom, () => (this.view.z > 1 ? this.unzoom() : this.zoomBy(2.2)), { className: 'zoom-label', 'aria-pressed': 'false' });
+    this.full = button(t.fullscreen, () => this.fullscreen(), { className: 'full' });
+    if (!document.fullscreenEnabled) this.full.hidden = true;
+    const pdf = () => book.download && $('a', { href: encodeURI(book.download.file), download: '', className: 'pdf',
+      'aria-label': `${t.download}, ${Math.round(book.download.bytes / 1e6)} ${t.mb}` }, 'PDF');
+    this.bar = $('nav', { className: 'bar', 'aria-label': t.toolbar },
+      $('div', { className: 'group' }, ...Object.values(this.tabs)),
+      this.counter,
+      $('div', { className: 'group end' }, this.minus, this.zoomLabel, this.plus, this.full, ...(book.download ? [pdf()] : [])));
+
+    this.panel = $('aside', { className: 'panel', tabIndex: -1 });
+    this.panel.hidden = true;
+    root.append(this.head, this.stage, this.prev, this.next, this.panel, this.bar, this.words, this.live);
+    this.root = root;
+  }
+
+  // ---- geometry --------------------------------------------------------------------------------
+
+  layout() {
+    const box = this.stage.getBoundingClientRect();
+    this.box = box;
+    const { ratio } = this.book;
+    const style = getComputedStyle(this.stage);
+    const pad = (s) => parseFloat(style.getPropertyValue(`padding-${s}`));
+    const w = box.width - pad('left') - pad('right'), h = box.height - pad('top') - pad('bottom');
+    const alone = Math.min(h, w / ratio), double = Math.min(h, w / 2 / ratio);
+    this.single = double < alone * 0.72 && box.width < 1000;
+    this.H = Math.floor(this.single ? alone : double);
+    this.W = Math.round(this.H * ratio);
+    this.centre = { x: pad('left') + w / 2, y: pad('top') + h / 2 };
+    this.root.classList.toggle('single', this.single);
+    const force = this.single ? 0 : 1;
+    this.gutter = force;
+    this.left.gutter.style.background = gutterCss('left', force);
+    this.right.gutter.style.background = gutterCss('right', force);
+    Object.assign(this.bookEl.style, { width: `${this.W}px`, height: `${this.H}px` });
+    const margin = Math.round(this.H * 0.16);
+    if (this.leaf) {
+      this.leaf.resize(this.W, this.H, margin, Math.min(devicePixelRatio || 1, 2));
+      Object.assign(this.canvas.style, {
+        left: `${-this.W - margin}px`, top: `${-margin}px`, width: `${2 * (this.W + margin)}px`, height: `${this.H + 2 * margin}px`,
+      });
+    }
+  }
+
+  // [left page, right page] visible when the book is open at page n
+  spread(n) {
+    if (this.single) return [0, n];
+    const l = n - (n % 2);
+    return [l, l + 1 <= this.count ? l + 1 : 0];
+  }
+
+  // the spine is on x = 0 of the book; the closed book is centred on its cover
+  restShift([l, r]) {
+    if (this.single || (!l && r)) return -this.W / 2;
+    return l && !r ? this.W / 2 : 0;
+  }
+
+  place(shift) {
+    this.shift = shift;
+    this.bookEl.style.transform = `translate3d(${this.centre.x + shift}px,${this.centre.y - this.H / 2}px,0)`;
+  }
+
+  // ---- still pages -----------------------------------------------------------------------------
+
+  fill(slot, n) {
+    if (slot.n === n) return;
+    slot.n = n;
+    slot.classList.toggle('empty', !n);
+    slot.sharp.removeAttribute('src');
+    slot.classList.remove('is-sharp');
+    slot.over.replaceChildren();
+    if (!n) { slot.still.removeAttribute('src'); return; }
+    slot.still.style.backgroundImage = `url(thumbs/${three(n)}.webp)`;
+    slot.still.src = `pages/${three(n)}.webp`;
+    slot.still.alt = `${this.t.page} ${n}`;
+    for (const link of this.book.pages[n - 1].links || []) {
+      const [x, y, w, h] = link.box;
+      const a = $('a', { draggable: false });
+      a.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`;
+      if (link.page) {
+        a.href = `#page-${link.page}`;
+        a.setAttribute('aria-label', link.label || this.t.goTo(link.page));
+        a.title = this.t.goTo(link.page);
+      } else {
+        a.href = link.url;
+        const web = /^https?:/i.test(link.url);
+        if (web) { a.target = '_blank'; a.rel = 'noopener'; }
+        const name = link.url.replace(/^(https?:\/\/|mailto:|tel:)/i, '').replace(/\/$/, '');
+        a.title = name;
+        a.setAttribute('aria-label', `${link.label || name}${web ? ` (${this.t.newWindow})` : ''}`);
+      }
+      a.link = link;
+      slot.over.append(a);
+    }
+  }
+
+  show() {
+    const [l, r] = this.spread(this.page);
+    this.fill(this.left, l);
+    this.fill(this.right, r);
+    this.place(this.restShift([l, r]));
+    this.edges(this.page);
+    this.canvas.hidden = true;
+    const seen = [l, r].filter(Boolean);
+    const span = seen.join('–');
+    this.counter.replaceChildren($('span', { className: 'now' }, span), $('span', { className: 'all' }, ` / ${this.count}`));
+    this.counter.setAttribute('aria-label', `${this.t.page} ${span} ${this.t.of} ${this.count}. ${this.t.openPages}`);
+    this.live.textContent = `${this.t.page} ${span} ${this.t.of} ${this.count}`;
+    this.prev.disabled = !this.neighbour(-1);
+    this.next.disabled = !this.neighbour(1);
+    const hash = `#page-${this.page}`;
+    if (location.hash !== hash && (this.page > 1 || location.hash)) history.replaceState(null, '', hash);
+    if (this.view.z > 1) this.sharpen();
+    this.mark();
+    this.panel.refresh?.();
+    this.emit('page', { pages: seen });
+    clearTimeout(this.ahead);
+    this.ahead = setTimeout(() => this.prepare(), 60);
+  }
+
+  prepare() {
+    const near = [this.neighbour(1), this.neighbour(-1)].filter(Boolean).map((n) => this.spread(n));
+    for (const n of [...this.spread(this.page), ...near.flat()].filter(Boolean)) {
+      if (this.leaf) this.leaf.prepare(n);
+      const i = new Image();
+      i.src = `pages/${three(n)}.webp`;
+    }
+    if (!this.textLoading) {
+      this.textLoading = fetch('text.json').then((r) => r.json()).then((d) => { this.text = d.pages; this.mark(); this.panel.refresh?.(); }).catch(() => {});
+    }
+  }
+
+  // thickness of the paper on each side, as in a real book
+  edges(n) {
+    if (this.single) { this.edgeL.style.width = this.edgeR.style.width = 0; return; }
+    const most = clamp(this.count / 11, 2, 9), done = (n - 1) / Math.max(1, this.count - 1);
+    const [l, r] = this.spread(n);
+    this.edgeL.style.width = `${l && r ? Math.round(most * done) : 0}px`;
+    this.edgeR.style.width = `${l && r ? Math.round(most * (1 - done)) : 0}px`;
+  }
+
+  // ---- turning ---------------------------------------------------------------------------------
+
+  neighbour(way) {
+    if (this.single) { const n = this.page + way; return n >= 1 && n <= this.count ? n : 0; }
+    const l = this.page - (this.page % 2) + way * 2;
+    if (l < 0 || l > this.count) return 0;
+    return l || 1;
+  }
+
+  step(way) { const n = this.neighbour(way); if (n) this.go(n); }
+
+  go(n) {
+    n = clamp(Math.round(n), 1, this.count);
+    this.finish();
+    const same = String(this.spread(n)) === String(this.spread(this.page));
+    if (same) { this.page = n; this.mark(); return; }
+    if (this.view.z > 1 || !this.leaf || calm.matches) {
+      this.page = n;
+      if (this.view.z > 1) { this.view.y = 0; this.applyZoom(); }
+      this.zoomEl.classList.remove('soft'); void this.zoomEl.offsetWidth; this.zoomEl.classList.add('soft');
+      this.show();
+      return;
+    }
+    const hurried = performance.now() - (this.lastGo || 0) < 700;
+    this.lastGo = performance.now();
+    this.begin(n, this.H * 0.9);
+    this.release(true, hurried ? 420 : 950, easeInOut, this.H * 0.13);
+  }
+
+  begin(n, gy) {
+    const now = this.spread(this.page), then = this.spread(n), ahead = n > this.page;
+    const start = ahead ? now : then, end = ahead ? then : now;
+    // one leaf: its front is the right page of the earlier spread, its back the left page of the later one
+    this.turning = {
+      n, ahead, gy, front: start[1], back: end[0],
+      from: this.restShift(start), to: this.restShift(end),
+      px: ahead ? this.W : -this.W, py: gy,
+      pages: [this.single ? 0 : (start[0] ? -this.W : 0), 0, end[1] ? this.W : 0, this.H],
+    };
+    this.leaf.prepare(this.turning.front);
+    this.leaf.prepare(this.turning.back);
+    this.paint();
+    this.canvas.hidden = false;
+    this.fill(this.left, start[0]);
+    this.fill(this.right, end[1]);
+    this.root.classList.add('turning');
+  }
+
+  paint() {
+    const T = this.turning;
+    const done = clamp((this.W - T.px) / (2 * this.W), 0, 1);
+    this.place(T.from + (T.to - T.from) * done);
+    this.leaf.draw({ ...T, gutter: this.gutter, fade: this.single ? clamp((1 - done) * 5, 0, 1) : 1 });
+  }
+
+  // let go of the leaf: it falls on the side of `complete`
+  release(complete, time, ease = easeOut, lift = 0) {
+    const T = this.turning;
+    if (!T) return;
+    T.complete = complete;
+    const x0 = T.px, y0 = T.py, x1 = T.ahead === complete ? -this.W : this.W, t0 = performance.now();
+    const frame = (now) => {
+      if (this.turning !== T) return;
+      const t = clamp((now - t0) / time, 0, 1), e = ease(t);
+      T.px = x0 + (x1 - x0) * e;
+      T.py = y0 + (T.gy - y0) * e - lift * Math.sin(Math.PI * e);
+      this.paint();
+      if (t < 1) requestAnimationFrame(frame); else this.finish();
+    };
+    requestAnimationFrame(frame);
+  }
+
+  finish() {
+    const T = this.turning;
+    if (!T) return;
+    this.turning = null;
+    this.root.classList.remove('turning');
+    if (T.complete) { this.page = T.n; this.hideHint(); }
+    if (T.complete || !T.peel) this.show();
+    else { this.canvas.hidden = true; const [l, r] = this.spread(this.page); this.fill(this.left, l); this.fill(this.right, r); this.place(this.restShift([l, r])); this.mark(); }
+    // the leaf stays on screen until the still image under it is decoded
+    if (T.complete) {
+      const slots = [this.left, this.right].filter((s) => s.n && !s.still.complete);
+      if (slots.length) {
+        this.canvas.hidden = false;
+        Promise.all(slots.map((s) => s.still.decode().catch(() => {}))).then(() => { if (!this.turning) this.canvas.hidden = true; });
+      }
+    }
+  }
+
+  // the corner lifts under the pointer
+  peel(way, top) {
+    const T = this.turning;
+    if (T) { if (T.peel && !T.out && T.way === way && T.top === top) return; if (!T.peel) return; this.finish(); }
+    const n = this.neighbour(way);
+    if (!n || !this.leaf || calm.matches || this.view.z > 1) return;
+    this.begin(n, top ? 0 : this.H);
+    Object.assign(this.turning, { peel: true, way, top, complete: false });
+    const reach = this.W * 0.13, S = this.turning, t0 = performance.now(), x0 = S.px;
+    const frame = (now) => {
+      if (this.turning !== S || S.out || !S.peel) return;
+      const e = easeOut(clamp((now - t0) / 320, 0, 1));
+      S.px = x0 - Math.sign(x0) * reach * e;
+      S.py = S.gy + (top ? 1 : -1) * reach * 0.62 * e;
+      this.paint();
+      if (e < 1) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  unpeel() {
+    const T = this.turning;
+    if (T?.peel && !T.out) { T.out = true; this.release(false, 260); }
+  }
+
+  // on opening, the corner lifts once by itself: the page can be turned
+  invite() {
+    if (this.page !== 1) return;
+    this.hint = setTimeout(() => {
+      if (this.turning || this.page !== 1 || this.view.z > 1 || document.hidden) return;
+      this.peel(1, false);
+      this.hint = setTimeout(() => this.unpeel(), 1300);
+    }, 1400);
+  }
+
+  hideHint() { clearTimeout(this.hint); }
+
+  // ---- zoom ------------------------------------------------------------------------------------
+
+  applyZoom() {
+    const v = this.view, { width, height } = this.box;
+    if (v.z <= 1.02) { v.z = 1; v.x = v.y = 0; } else {
+      const bw = (this.single ? 1 : 2) * this.W * v.z, bh = this.H * v.z;
+      const cx = this.centre.x * v.z, cy = this.centre.y * v.z, air = 24;
+      const range = (size, c, room) => (size + 2 * air <= room ? [room / 2 - c, room / 2 - c] : [room - air - size / 2 - c, air + size / 2 - c]);
+      const [x0, x1] = range(bw, cx, width), [y0, y1] = range(bh, cy, height);
+      v.x = clamp(v.x, x0, x1); v.y = clamp(v.y, y0, y1);
+    }
+    this.zoomEl.style.transform = v.z === 1 ? '' : `translate(${v.x}px,${v.y}px) scale(${v.z})`;
+    this.root.classList.toggle('is-zoomed', v.z > 1);
+    this.zoomLabel.setAttribute('aria-pressed', String(v.z > 1));
+    this.zoomLabel.textContent = v.z > 1 ? `${Math.round(v.z * 100)} %` : this.t.zoom;
+    this.minus.disabled = v.z <= 1;
+    this.plus.disabled = v.z >= MAX_ZOOM;
+  }
+
+  zoomAt(z, x, y, glide = false) {
+    this.finish();
+    const v = this.view, before = v.z;
+    z = clamp(z, 1, MAX_ZOOM);
+    v.x = x - ((x - v.x) * z) / v.z;
+    v.y = y - ((y - v.y) * z) / v.z;
+    v.z = z;
+    this.zoomEl.classList.toggle('glide', glide);
+    this.applyZoom();
+    if (v.z > 1.15) this.sharpen();
+    if (before === 1 && v.z > 1) this.emit('zoom', { pages: this.spread(this.page).filter(Boolean) });
+  }
+
+  zoomBy(f) { this.zoomAt(this.view.z * f, this.box.width / 2, this.box.height / 2, true); }
+  unzoom() { this.zoomAt(1, 0, 0, true); }
+
+  sharpen() {
+    for (const s of [this.left, this.right]) {
+      if (!s.n || s.sharp.getAttribute('src')) continue;
+      const { n } = s;
+      s.sharp.src = `zoom/${three(n)}.webp`;
+      s.sharp.decode().then(() => { if (s.n === n) s.classList.add('is-sharp'); }).catch(() => {});
+    }
+  }
+
+  // ---- input -----------------------------------------------------------------------------------
+
+  listen() {
+    const { stage } = this;
+    const held = new Map();
+    let press = null, pinch = null, lastTap = 0, tapTimer, wheel = 0, wheelRest;
+    const at = (e) => ({ x: e.clientX - this.box.left, y: e.clientY - this.box.top });
+    // position relative to the spine
+    const inBook = (p) => ({ x: p.x - this.centre.x - this.shift, y: p.y - this.centre.y + this.H / 2 });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      this.closePanel();
+      const p = at(e);
+      held.set(e.pointerId, p);
+      this.zoomEl.classList.remove('glide');
+      if (held.size === 2) {
+        if (this.turning && !this.turning.peel && press?.drag) this.release(false, 200);
+        const [a, b] = [...held.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: this.view.z };
+        press = null;
+      } else if (held.size === 1) {
+        press = { p, last: p, time: performance.now(), touch: e.pointerType !== 'mouse', link: e.target.closest?.('a'), v: 0 };
+      }
+    });
+
+    addEventListener('pointermove', (e) => {
+      this.wake(e.pointerType === 'mouse');
+      if (!held.has(e.pointerId)) { if (e.pointerType === 'mouse') this.hover(e, inBook(at(e))); return; }
+      const p = at(e);
+      held.set(e.pointerId, p);
+      if (pinch && held.size === 2) {
+        const [a, b] = [...held.values()];
+        this.zoomAt((pinch.z * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        return;
+      }
+      if (!press) return;
+      const dx = p.x - press.p.x, dy = p.y - press.p.y;
+      if (!press.drag && !press.pan && Math.hypot(dx, dy) > 7) {
+        stage.setPointerCapture?.(e.pointerId);
+        if (this.view.z > 1) press.pan = true;
+        else if (Math.abs(dx) > Math.abs(dy) * 0.6) this.grab(press, dx < 0 ? 1 : -1, inBook(press.p));
+        else press.pan = true;
+      }
+      if (press.drag && this.turning) {
+        const T = this.turning;
+        T.px = clamp(press.from + dx * press.gain, -this.W, this.W);
+        T.py = T.gy + dy;
+        this.paint();
+      } else if (press.pan && this.view.z > 1) {
+        this.view.x += p.x - press.last.x;
+        this.view.y += p.y - press.last.y;
+        this.applyZoom();
+      }
+      const now = performance.now();
+      press.v = (p.x - press.last.x) / Math.max(1, now - (press.at || press.time));
+      press.at = now;
+      press.last = p;
+    });
+
+    const up = (e) => {
+      if (!held.delete(e.pointerId)) return;
+      if (held.size < 2) pinch = null;
+      const was = press;
+      press = null;
+      if (!was || e.type === 'pointercancel') { if (was?.drag) this.release(false, 300); return; }
+      if (was.drag) {
+        const T = this.turning;
+        if (!T) return;
+        const flick = Math.abs(was.v) > 0.35 && performance.now() - was.at < 80;
+        const complete = flick ? (was.v < 0) === T.ahead : (T.px < 0) === T.ahead;
+        const left = Math.abs((T.ahead === complete ? -this.W : this.W) - T.px) / (2 * this.W);
+        this.release(complete, 260 + 420 * left);
+        this.muteClick = performance.now();
+        return;
+      }
+      if (was.pan) { this.muteClick = performance.now(); return; }
+      if (was.link) return;
+      const p = at(e), q = inBook(p);
+      const half = this.single ? this.W : (this.spread(this.page)[1] ? this.W : 0);
+      const min = this.single ? 0 : (this.spread(this.page)[0] ? -this.W : 0);
+      const inside = q.x >= min && q.x <= half && q.y >= 0 && q.y <= this.H;
+      const rim = this.W * (this.single ? 0.2 : 0.16);
+      if (was.touch) {
+        if (this.view.z === 1 && q.x > half - rim && this.neighbour(1)) { this.step(1); return; }
+        if (this.view.z === 1 && q.x < min + rim && this.neighbour(-1)) { this.step(-1); return; }
+        const now = performance.now();
+        if (now - lastTap < 320) {
+          clearTimeout(tapTimer); lastTap = 0;
+          if (this.view.z > 1) this.unzoom(); else this.zoomAt(2.5, p.x, p.y, true);
+        } else {
+          lastTap = now;
+          tapTimer = setTimeout(() => this.root.classList.toggle('quiet'), 330);
+        }
+      } else if (this.view.z > 1) this.unzoom();
+      else if (!inside) { if (q.x > half) this.step(1); else if (q.x < min) this.step(-1); }
+      else if (q.x > half - rim && this.neighbour(1)) this.step(1);
+      else if (q.x < min + rim && this.neighbour(-1)) this.step(-1);
+      else this.zoomAt(2.2, p.x, p.y, true);
+    };
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+
+    stage.addEventListener('click', (e) => {
+      const a = e.target.closest('a');
+      if (!a) return;
+      if (performance.now() - (this.muteClick || 0) < 60) { e.preventDefault(); return; }
+      this.emit('link', { from: this.spread(this.page).filter(Boolean), ...a.link });
+      if (a.link.page) { e.preventDefault(); if (this.view.z > 1) this.unzoom(); this.go(a.link.page); }
+    }, true);
+
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const p = at(e);
+      this.zoomEl.classList.remove('glide');
+      if (e.ctrlKey || e.metaKey) this.zoomAt(this.view.z * Math.exp(-e.deltaY * 0.01), p.x, p.y);
+      else if (this.view.z > 1) { this.view.x -= e.deltaX; this.view.y -= e.deltaY; this.applyZoom(); }
+      else {
+        if (!wheelRest) wheel += e.deltaX;
+        if (Math.abs(wheel) > 70) { this.step(Math.sign(wheel)); wheel = 0; wheelRest = true; }
+        clearTimeout(this.wheelEnd);
+        this.wheelEnd = setTimeout(() => { wheel = 0; wheelRest = false; }, 160);
+      }
+    }, { passive: false });
+
+    addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input') && e.key !== 'Escape') return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const onButton = e.target.closest?.('button, a');
+      const act = {
+        ArrowRight: () => this.step(1), PageDown: () => this.step(1), ArrowLeft: () => this.step(-1), PageUp: () => this.step(-1),
+        ' ': () => this.step(e.shiftKey ? -1 : 1), Home: () => this.go(1), End: () => this.go(this.count),
+        '+': () => this.zoomBy(1.5), '=': () => this.zoomBy(1.5), '-': () => this.zoomBy(1 / 1.5), 0: () => this.unzoom(),
+        f: () => this.fullscreen(),
+        Escape: () => (this.panel.hidden ? this.unzoom() : this.closePanel(true)),
+      }[e.key];
+      if (!act || (e.key === ' ' && onButton)) return;
+      e.preventDefault();
+      this.wake(true);
+      act();
+    });
+
+    addEventListener('hashchange', () => { const n = this.fromHash(); if (n) this.go(n); });
+    let settle;
+    addEventListener('resize', () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        this.finish(); this.layout();
+        this.view = { z: 1, x: 0, y: 0 }; this.applyZoom();
+        this.show();
+      }, 80);
+    });
+    document.addEventListener('fullscreenchange', () => {
+      this.full.textContent = document.fullscreenElement ? this.t.exitFullscreen : this.t.fullscreen;
+    });
+    document.addEventListener('mouseleave', () => this.unpeel());
+    this.applyZoom();
+    this.wake(true);
+  }
+
+  hover(e, q) {
+    if (this.single || this.view.z > 1 || !e.target.closest?.('.stage') || e.target.closest('a')) { this.unpeel(); return; }
+    const zone = this.W * 0.17;
+    const top = q.y < zone, corner = q.y > -10 && q.y < this.H + 10 && (top || q.y > this.H - zone);
+    const [l, r] = this.spread(this.page);
+    if (corner && r && q.x > this.W - zone && q.x < this.W + 12) this.peel(1, top);
+    else if (corner && l && q.x < -this.W + zone && q.x > -this.W - 12) this.peel(-1, top);
+    else this.unpeel();
+    const rim = this.W * 0.16;
+    const turnable = (r && q.x > this.W - rim && this.neighbour(1)) || (l && q.x < rim - this.W && this.neighbour(-1));
+    this.stage.classList.toggle('turnable', !!turnable);
+  }
+
+  grab(press, way, q) {
+    if (this.turning?.peel && this.turning.way === way) {
+      // the lifted corner is already in the hand
+      Object.assign(this.turning, { peel: false, complete: false });
+    } else {
+      this.finish();
+      const n = this.neighbour(way);
+      if (!n || !this.leaf || calm.matches) {
+        if (n) { this.go(n); }
+        press.pan = true;
+        return;
+      }
+      this.begin(n, clamp(q.y, 0, this.H));
+      this.turning.complete = false;
+    }
+    press.drag = true;
+    press.from = this.turning.px;
+    // grabbed in the middle of the page, the leaf still travels all the way
+    const room = way > 0 ? q.x + (this.single ? 0 : this.W) : this.W - q.x;
+    press.gain = clamp((2 * this.W) / Math.max(room, 1), 1, 2.6);
+  }
+
+  wake(seen) {
+    if (!seen) return;
+    this.root.classList.remove('quiet');
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      if (this.panel.hidden && !this.bar.matches(':hover, :focus-within')) this.root.classList.add('quiet');
+    }, 3200);
+  }
+
+  fullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+
+  fromHash() {
+    const n = Number(location.hash.match(/^#(?:page-)?(\d+)$/)?.[1]);
+    return n >= 1 && n <= this.count ? n : 0;
+  }
+
+  // Everything a measuring module would need. Nothing leaves the page by itself.
+  emit(what, detail) { document.dispatchEvent(new CustomEvent(`book:${what}`, { detail })); }
+
+  // ---- panels ----------------------------------------------------------------------------------
+
+  toggle(name) {
+    if (this.open === name) { this.closePanel(true); return; }
+    this.closePanel();
+    this.open = name;
+    this.tabs[name].setAttribute('aria-expanded', 'true');
+    this.panel.className = `panel ${name}`;
+    this.panel.setAttribute('aria-label', this.t[name]);
+    const close = $('button', { type: 'button', className: 'close', onclick: () => this.closePanel(true) }, this.t.close);
+    this.panel.replaceChildren($('div', { className: 'panel-head' }, $('h2', {}, this.t[name]), close));
+    this.panel.refresh = this[`${name}Panel`]();
+    this.panel.hidden = false;
+    this.panel.refresh?.();
+    (this.panel.querySelector('input') || this.panel.querySelector('[aria-current]') || this.panel).focus({ preventScroll: true });
+    this.panel.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+    this.wake(true);
+  }
+
+  closePanel(back) {
+    if (!this.open) return;
+    this.tabs[this.open].setAttribute('aria-expanded', 'false');
+    if (back) this.tabs[this.open].focus();
+    this.open = null;
+    this.panel.hidden = true;
+    this.panel.refresh = null;
+    if (this.query) { this.query = null; this.mark(); }
+    this.wake(true);
+  }
+
+  leaveFor(n) {
+    if (this.root.clientWidth < 700) this.closePanel();
+    this.go(n);
+  }
+
+  contentsPanel() {
+    const { toc } = this.book;
+    const rows = toc.map((entry) => $('button', { type: 'button', className: `row level-${Math.min(entry.level, 2)}`, onclick: () => this.leaveFor(entry.page) },
+      $('span', {}, entry.title), $('span', { className: 'number' }, entry.page)));
+    const foot = $('p', { className: 'foot' }, $('a', { href: 'text.html' }, this.t.textVersion));
+    if (this.book.download) foot.prepend($('a', { href: encodeURI(this.book.download.file), download: '' }, `${this.t.download} (${Math.round(this.book.download.bytes / 1e6)} ${this.t.mb})`));
+    this.panel.append($('div', { className: 'scroll' }, ...rows, foot));
+    return () => {
+      const last = Math.max(...this.spread(this.page));
+      let here = -1;
+      toc.forEach((entry, i) => { if (entry.page <= last && (here < 0 || entry.page >= toc[here].page)) here = i; });
+      rows.forEach((row, i) => (i === here ? row.setAttribute('aria-current', 'page') : row.removeAttribute('aria-current')));
+    };
+  }
+
+  pagesPanel() {
+    const groups = [];
+    if (this.single) for (let n = 1; n <= this.count; n++) groups.push([n]);
+    else for (let l = 0; l <= this.count; l += 2) groups.push([l, l + 1].filter((n) => n >= 1 && n <= this.count));
+    const rows = groups.map((g) => {
+      const b = $('button', { type: 'button', className: `thumb of-${g.length}`, 'aria-label': `${this.t.page} ${g.join('–')}`, onclick: () => this.leaveFor(g[0]) });
+      b.append($('span', { className: 'pair' }, ...g.map((n) => {
+        const i = $('img', { alt: '', loading: 'lazy', draggable: false, src: `thumbs/${three(n)}.webp` });
+        i.style.aspectRatio = this.book.pages[n - 1].ratio;
+        return i;
+      })), $('span', { className: 'number' }, g.join('–')));
+      return b;
+    });
+    this.panel.append($('div', { className: 'scroll' }, ...rows));
+    return () => rows.forEach((row, i) => (groups[i].includes(this.page) ? row.setAttribute('aria-current', 'page') : row.removeAttribute('aria-current')));
+  }
+
+  searchPanel() {
+    const input = $('input', { type: 'search', 'aria-label': this.t.searchLabel, placeholder: this.t.searchLabel, autocomplete: 'off', spellcheck: false });
+    const status = $('p', { className: 'status', role: 'status' });
+    const list = $('div', { className: 'scroll' });
+    this.panel.append(input, status, list);
+    let done = null;
+    const run = () => {
+      if (!this.text) return;
+      const query = fold(input.value.trim());
+      if (query === done) return;
+      done = query;
+      this.query = query.length > 1 ? query : null;
+      this.mark();
+      list.replaceChildren();
+      status.textContent = '';
+      if (!this.query) return;
+      const found = [];
+      this.text.forEach((p, i) => {
+        const line = p.text.replace(/\s+/g, ' '), k = fold(line).indexOf(query);
+        if (k >= 0) found.push([i + 1, line, k]);
+      });
+      status.textContent = found.length ? this.t.results(found.length) : this.t.noResult;
+      this.emit('search', { results: found.length });
+      list.append(...found.map(([n, line, k]) => {
+        const a = Math.max(0, line.lastIndexOf(' ', Math.max(0, k - 34)) + 1), z = k + query.length;
+        return $('button', { type: 'button', className: 'row found', onclick: () => this.leaveFor(n) },
+          $('span', {}, (a ? '… ' : '') + line.slice(a, k), $('mark', {}, line.slice(k, z)), `${line.slice(z, z + 60)} …`), $('span', { className: 'number' }, n));
+      }));
+    };
+    input.addEventListener('input', run);
+    return run;
+  }
+
+  // text of the open pages for screen readers, and frames around the words found
+  mark() {
+    if (!this.text) return;
+    const seen = this.spread(this.page).filter(Boolean);
+    this.words.replaceChildren(...seen.map((n) => $('section', { 'aria-label': `${this.t.page} ${n}` }, this.text[n - 1].text)));
+    for (const s of [this.left, this.right]) {
+      s.querySelectorAll('.hit').forEach((h) => h.remove());
+      if (!s.n || !this.query) continue;
+      const { words } = this.text[s.n - 1];
+      let all = '';
+      const starts = words.map((w) => { const k = all.length; all += `${fold(w[0])} `; return k; });
+      for (let k = all.indexOf(this.query); k >= 0; k = all.indexOf(this.query, k + 1)) {
+        words.forEach(([w, x, y, ww, h], i) => {
+          if (starts[i] < k + this.query.length && starts[i] + w.length > k) {
+            const hit = $('span', { className: 'hit' });
+            hit.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${ww * 100}%;height:${h * 100}%`;
+            s.over.append(hit);
+          }
+        });
+      }
+    }
+  }
+}
+
+const root = document.getElementById('reader');
+try {
+  const answer = await fetch('book.json');
+  if (!answer.ok) throw new Error(answer.status);
+  window.book = new Reader(root, await answer.json());
+} catch (error) {
+  console.error(error);
+  const t = STRINGS[document.documentElement.lang.slice(0, 2)] || STRINGS.en;
+  root.replaceChildren($('p', { className: 'failed' }, t.failed));
+}
