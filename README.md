@@ -14,7 +14,7 @@ You need Python 3.10 or later.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r tools/requirements.txt
 .venv/bin/python tools/pdf2book.py example/fables.pdf example/book --config example/book.config.json
 python3 -m http.server -d example/book
 ```
