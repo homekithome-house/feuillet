@@ -1,6 +1,6 @@
 # Feuillet
 
-Transforme un PDF en livre dont les pages se tournent vraiment, à héberger chez soi.
+Transforme un PDF en livre dont les pages se tournent vraiment, à héberger chez soi. Par [Home Kit Home](https://home-kit-home.com).
 
 ![Une page tournée dans le livre d'exemple](docs/turn.jpg)
 
@@ -52,9 +52,10 @@ Dans un fichier JSON passé par `--config`. Tous sont facultatifs.
 | `theme` | `{}` | Couleurs et caractères, par exemple `{"ground": "#d8d2c4"}`. Les noms sont en tête de `viewer/viewer.css` |
 | `stylesheet` | aucun | Votre feuille CSS. Un dossier `fonts` placé à côté est copié aussi |
 | `home` | aucun | Lien vers votre site : `{"label": "Mon site", "url": "https://…"}` |
+| `invite` | allumé | Les mots « Attrapez-moi » à côté du coin qui se soulève, jusqu'à la première page tournée à la main. Votre propre texte, ou `false` |
 | `credit` | allumé | La ligne « Lu avec Feuillet » à côté du livre refermé et au pied du sommaire. `false` la retire |
 
-Après un changement de `theme`, `home` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
+Après un changement de `theme`, `home`, `invite` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
 
 ## Écouter la liseuse
 

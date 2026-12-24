@@ -78,7 +78,9 @@ class Reader {
     this.zoomEl = $('div', { className: 'zoomed' }, this.bookEl);
     // the leaf flies above everything on the screen, bar and title included
     this.air = $('div', { className: 'air' }, this.canvas);
-    this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl);
+    this.lure = $('div', { className: 'lure', 'aria-hidden': 'true' }, $('span', {}, typeof book.invite === 'string' ? book.invite : t.catchMe));
+    this.lure.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 44 34"><path class="aside" d="M36 2C38 18 26 27 8 26M15 19L7 26L16 32"/><path class="under" d="M4 27C20 30 31 22 32 7M25 14L32 6L39 14"/></svg>');
+    this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl, this.lure);
     this.words = $('div', { className: 'unseen' });
     this.live = $('div', { className: 'unseen', 'aria-live': 'polite' });
 
@@ -230,6 +232,7 @@ class Reader {
     if (this.view.z > 1) this.sharpen();
     this.mark();
     this.panel.refresh?.();
+    this.turns = (this.turns ?? -1) + 1;
     this.sign();
     this.emit('page', { pages: seen });
     clearTimeout(this.ahead);
@@ -338,8 +341,12 @@ class Reader {
     const T = this.turning;
     if (!T) return;
     this.turning = null;
-    this.root.classList.remove('turning');
-    if (T.complete) { this.page = T.n; this.hideHint(); }
+    this.root.classList.remove('turning', 'peeling');
+    if (T.complete) {
+      this.page = T.n;
+      this.hideHint();
+      if (this.luring) this.invite(2600, 1);
+    }
     if (T.complete || !T.peel) this.show();
     else { this.canvas.hidden = true; const [l, r] = this.spread(this.page); this.fill(this.left, l); this.fill(this.right, r); this.place(this.restShift([l, r]), this.restLift(this.page)); this.mark(); }
     // the leaf stays on screen until the still image under it is decoded
@@ -360,6 +367,7 @@ class Reader {
     if (!n || !this.leaf || calm.matches || this.view.z > 1) return;
     this.begin(n, top ? 0 : this.H);
     Object.assign(this.turning, { peel: true, way, top, complete: false });
+    this.root.classList.add('peeling');
     const reach = this.W * 0.13, S = this.turning, t0 = performance.now(), x0 = S.px;
     const frame = (now) => {
       if (this.turning !== S || S.out || !S.peel) return;
@@ -377,14 +385,20 @@ class Reader {
     if (T?.peel && !T.out) { T.out = true; this.release(false, 260); }
   }
 
-  // on opening, the corner lifts once by itself: the page can be turned
-  invite() {
-    if (this.page !== 1) return;
+  // the words beside the corner stay until a page has been turned by hand, or three pages in any other way
+  get luring() { return this.book.invite !== false && !this.caught && this.turns < 3 && !!this.leaf && !calm.matches && !!this.neighbour(1); }
+
+  // meanwhile the corner lifts by itself, three times at most: the page can be caught
+  invite(wait = 1400, left = 3) {
+    if (this.book.invite === false && this.page !== 1) return;
     this.hint = setTimeout(() => {
-      if (this.turning || this.page !== 1 || this.view.z > 1 || document.hidden) return;
-      this.peel(1, false);
-      this.hint = setTimeout(() => this.unpeel(), 1300);
-    }, 1400);
+      const free = !this.turning && this.view.z === 1 && !document.hidden && this.panel.hidden && this.glance.hidden;
+      if (free) this.peel(1, false);
+      this.hint = setTimeout(() => {
+        if (free) this.unpeel();
+        if (left > 1 && this.luring) this.invite(4200, left - 1);
+      }, 1300);
+    }, wait);
   }
 
   hideHint() { clearTimeout(this.hint); }
@@ -583,6 +597,7 @@ class Reader {
         const flick = Math.abs(was.v) > 0.35 && performance.now() - was.at < 80;
         const complete = flick ? (was.v < 0) === T.ahead : (T.px < 0) === T.ahead;
         const left = Math.abs((T.ahead === complete ? -this.W : this.W) - T.px) / (2 * this.W);
+        if (complete) this.caught = true;
         this.release(complete, 260 + 420 * left);
         this.muteClick = performance.now();
         return;
@@ -676,8 +691,9 @@ class Reader {
   }
 
   hover(e, q) {
+    if (e.target.closest?.('.lure')) { this.hideHint(); this.peel(1, false); this.stage.classList.add('turnable'); return; }
     const over = e.target.closest?.('.over a');
-    this.peek(over?.link.page && this.view.z === 1 && !this.turning?.way ? over : null);
+    this.peek(over?.link.page && this.view.z === 1 && (!this.turning?.way || this.turning.peel) ? over : null);
     if (this.single || this.view.z > 1 || !e.target.closest?.('.stage') || e.target.closest('a')) { this.unpeel(); return; }
     const zone = this.W * 0.17;
     const top = q.y < zone, corner = q.y > -10 && q.y < this.H + 10 && (top || q.y > this.H - zone);
@@ -694,6 +710,7 @@ class Reader {
     if (this.turning?.peel && this.turning.way === way) {
       // the lifted corner is already in the hand
       Object.assign(this.turning, { peel: false, complete: false });
+      this.root.classList.remove('peeling');
     } else {
       this.finish();
       const n = this.neighbour(way);
@@ -781,7 +798,13 @@ class Reader {
     // both notes stand beside the closed book, or under the page when it is alone
     const { x } = this.centre, foot = this.top + this.H;
     this.colophon.style.cssText = this.single ? `left:0;right:0;top:${foot + 24}px;text-align:center` : `left:${x + this.W / 2 + 36}px;top:${foot - 48}px`;
-    if (this.back) this.back.style.cssText = this.single ? `left:50%;transform:translateX(-50%);top:${foot + 24}px` : `left:${x + this.W / 2 + 36}px;top:${foot - 44}px`;
+    if (this.back) this.back.style.cssText = this.single ? `left:50%;transform:translateX(-50%);top:${foot + 24}px` : `left:${x + this.W / 2 + 36}px;top:${foot - (this.luring ? 150 : 44)}px`;
+    // beside the corner that lifts; under the page when it is alone, unless a note is already there
+    this.lure.hidden = false;
+    const edge = x + this.shift + this.W, margin = this.box.width - edge;
+    const room = this.single ? this.box.height - foot > 96 && !this.restLift(this.page) : margin > this.lure.firstChild.offsetWidth + 34;
+    this.lure.hidden = !this.luring || !room;
+    this.lure.style.cssText = this.single ? `right:${Math.max(14, margin + 4)}px;top:${foot + 4}px` : `left:${edge + 18}px;bottom:${this.box.height - foot + 6}px`;
   }
 
   contentsPanel() {

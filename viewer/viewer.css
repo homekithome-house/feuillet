@@ -152,6 +152,14 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .colophon { position: absolute; margin: 0; max-width: 260px; font-size: 14px; color: var(--quiet); }
 .colophon a { display: inline-block; padding: 12px 0; margin: -12px 0; text-underline-offset: 4px; }
 .turning .colophon, .is-zoomed .colophon, .turning .back, .is-zoomed .back { visibility: hidden; }
+/* the invitation beside the corner */
+.lure { position: absolute; white-space: nowrap; font: 400 19px/1.15 var(--display); cursor: grab; transition: opacity .25s; animation: soft .6s 1s ease-out backwards; }
+.lure svg { display: block; width: 44px; height: 34px; margin-top: 4px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.lure .under, .single .lure .aside { display: none; }
+.single .lure .under { display: inline; }
+.single .lure { display: flex; align-items: flex-end; gap: 4px; padding: 0 0 12px 24px; }
+.single .lure svg { margin: 0; }
+.is-zoomed .lure, .turning:not(.peeling) .lure { opacity: 0; pointer-events: none; }
 .glance { position: absolute; z-index: 1; padding: 6px 6px 0; background: var(--panel); box-shadow: 0 10px 30px -8px rgba(40, 32, 20, .5); pointer-events: none; text-align: center; animation: soft .18s ease-out; }
 .glance img { display: block; width: 100%; }
 .glance span { display: block; padding: 5px 0 6px; font-size: 13px; }

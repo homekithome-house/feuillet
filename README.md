@@ -1,6 +1,6 @@
 # Feuillet
 
-Turn a PDF into a book whose pages really turn, and host it yourself.
+Turn a PDF into a book whose pages really turn, and host it yourself. By [Home Kit Home](https://home-kit-home.com).
 
 ![A page being turned in the example book](docs/turn.jpg)
 
@@ -52,9 +52,10 @@ Put them in a JSON file and pass it with `--config`. All are optional.
 | `theme` | `{}` | Colours and typefaces, for example `{"ground": "#d8d2c4"}`. The names are at the top of `viewer/viewer.css` |
 | `stylesheet` | none | Your own CSS file. A `fonts` folder beside it is copied too |
 | `home` | none | Link back to your site: `{"label": "My site", "url": "https://…"}` |
+| `invite` | on | The words "Catch me" beside the lifting corner, until a page has been turned by hand. Your own text, or `false` |
 | `credit` | on | The line "Read with Feuillet" beside the closed book and at the foot of the contents. `false` removes it |
 
-After changing `theme`, `home` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
+After changing `theme`, `home`, `invite` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
 
 ## Listening to the reader
 
