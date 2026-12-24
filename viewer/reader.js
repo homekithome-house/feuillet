@@ -15,6 +15,7 @@ const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’']/g,
 const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const easeOut = (t) => 1 - (1 - t) ** 3;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const weight = (bytes, t) => bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} ${t.kb}` : `${Math.round(bytes / 1e6)} ${t.mb}`;
 const MAX_ZOOM = 4;
 
 class Reader {
@@ -98,7 +99,7 @@ class Reader {
     this.full = button(t.fullscreen, () => this.fullscreen(), { className: 'full' });
     if (!document.fullscreenEnabled) this.full.hidden = true;
     const pdf = () => book.download && $('a', { href: encodeURI(book.download.file), download: '', className: 'pdf',
-      'aria-label': `${t.download}, ${Math.round(book.download.bytes / 1e6)} ${t.mb}` }, 'PDF');
+      'aria-label': `${t.download}, ${weight(book.download.bytes, t)}` }, 'PDF');
     this.bar = $('nav', { className: 'bar', 'aria-label': t.toolbar },
       $('div', { className: 'group' }, ...Object.values(this.tabs)),
       this.counter,
@@ -729,7 +730,7 @@ class Reader {
     const rows = toc.map((entry) => $('button', { type: 'button', className: `row level-${Math.min(entry.level, 2)}`, onclick: () => this.leaveFor(entry.page) },
       $('span', {}, entry.title), $('span', { className: 'number' }, entry.page)));
     const foot = $('p', { className: 'foot' }, $('button', { type: 'button', onclick: () => this.toggle('text') }, this.t.readText));
-    if (this.book.download) foot.prepend($('a', { href: encodeURI(this.book.download.file), download: '' }, `${this.t.download} (${Math.round(this.book.download.bytes / 1e6)} ${this.t.mb})`));
+    if (this.book.download) foot.prepend($('a', { href: encodeURI(this.book.download.file), download: '' }, `${this.t.download} (${weight(this.book.download.bytes, this.t)})`));
     this.panel.append($('div', { className: 'scroll' }, ...rows, foot, this.credit('foot by')));
     return () => {
       const last = Math.max(...this.spread(this.page));

@@ -1,0 +1,9 @@
+{
+  "name": "feuillet",
+  "version": "0.1.0",
+  "description": "Turn a PDF into a book whose pages really turn. Static files, no dependency in the browser.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "scripts": { "test": "node --test" }
+}

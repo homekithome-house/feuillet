@@ -1,0 +1,81 @@
+# Feuillet
+
+Turn a PDF into a book whose pages really turn, and host it yourself.
+
+![A page being turned in the example book](docs/turn.jpg)
+
+[Lire en français](README.fr.md)
+
+You give it a PDF. It writes a folder of static files that any web server can serve. There is no account, no server code, no tracking and no dependency in the browser.
+
+## Try it
+
+You need Python 3.10 or later.
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python tools/pdf2book.py example/fables.pdf example/book --config example/book.config.json
+python3 -m http.server -d example/book
+```
+
+Then open http://localhost:8000. To publish, copy the folder to your web host.
+
+## What the reader does
+
+- The sheet curls under the hand, with the next page visible behind it. Pull any corner or edge, click a margin, swipe, or use the arrow keys.
+- One page at a time on a phone held upright, two pages everywhere else.
+- Zoom loads a sharper image of the page, only when someone zooms.
+- Search finds words in the whole book and frames them on the page.
+- Links inside the PDF work. Hovering over one shows a preview of the page it leads to.
+- The contents come from the bookmarks of the PDF.
+- A reader who comes back is offered the page they had reached.
+- `#page-12` in the address opens page 12, and `#page-12&q=word` also marks the word.
+- Every page has a plain text version for screen readers. People who ask their system for less motion get a simple change of page.
+- A PDF exported as double pages is cut back into single pages.
+
+The interface is in English or French, following `lang`.
+
+## Settings
+
+Put them in a JSON file and pass it with `--config`. All are optional.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `title` | title of the PDF | Title of the book |
+| `description` | empty | Description for search engines |
+| `lang` | `"en"` | Language of the book and of the interface: `en` or `fr` |
+| `download` | `true` | Offer the PDF for download |
+| `spreads` | `"auto"` | `split` cuts double pages, `single` never does |
+| `pageHeight`, `zoomHeight` | `1700`, `3400` | Height of the images in pixels, for reading and for zooming |
+| `quality`, `zoomQuality` | `82`, `78` | WebP quality |
+| `theme` | `{}` | Colours and typefaces, for example `{"ground": "#d8d2c4"}`. The names are at the top of `viewer/viewer.css` |
+| `stylesheet` | none | Your own CSS file. A `fonts` folder beside it is copied too |
+| `home` | none | Link back to your site: `{"label": "My site", "url": "https://…"}` |
+| `credit` | on | The line "Read with Feuillet" beside the closed book and at the foot of the contents. `false` removes it |
+
+After changing `theme`, `home` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
+
+## Listening to the reader
+
+The page sends DOM events that you can connect to your own statistics. Nothing leaves the browser unless you write the code for it.
+
+```js
+document.addEventListener('book:page', e => console.log(e.detail));
+```
+
+The events are `book:page`, `book:zoom`, `book:link` and `book:search`.
+
+## Limits
+
+- Pages are images made in advance: a change in the PDF means running the command again.
+- The curled sheet needs WebGL 2. Without it, pages change with no animation.
+- All pages should have the same size.
+
+## Working on it
+
+`node --test` checks the geometry of the sheet. `python3 example/fables.py <path to Chrome>` rebuilds the example PDF.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The fables of La Fontaine are in the public domain and the plates were drawn for this example. The Newsreader typeface in `example/fonts` is under the [SIL Open Font License](example/fonts/OFL.txt).

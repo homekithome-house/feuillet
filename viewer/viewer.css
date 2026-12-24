@@ -121,6 +121,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .row[aria-current] { font-weight: 600; }
 .row[aria-current] span:first-child::before { content: '› '; }
 .foot { display: flex; flex-direction: column; gap: 12px; margin: 24px 0 0; font-size: var(--label-size); }
+.foot.by { display: block; }
 .foot button { align-self: flex-start; }
 .foot a, .foot button { text-decoration: underline; text-underline-offset: 4px; }
 .pages .scroll { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 20px; align-content: start; padding-top: 6px; }

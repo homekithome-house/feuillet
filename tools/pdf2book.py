@@ -237,7 +237,8 @@ def build(pdf, out, conf):
     for bm in doc.get_toc():
         dest = bm.get_dest()
         if dest is not None and dest.get_index() is not None:
-            toc.append({"title": bm.get_title().strip(), "level": bm.level, "page": first_of[dest.get_index()]})
+            page = first_of[dest.get_index()]
+            toc.append({"title": respace(bm.get_title(), texts[page - 1]["text"]), "level": bm.level, "page": page})
 
     title = conf["title"] or doc.get_metadata_dict().get("Title") or Path(pdf).stem
     book = {"title": title, "lang": conf["lang"], "count": len(pages), "ratio": pages[0]["ratio"],
@@ -257,6 +258,13 @@ def build(pdf, out, conf):
     size = lambda f: sum(p.stat().st_size for p in (out / f).iterdir()) / 1e6
     print(f"{len(pages)} pages, {n_links} link zones, {len(toc)} entries in the contents; "
           f"pages {size('pages'):.1f} MB, zoom {size('zoom'):.1f} MB, thumbs {size('thumbs'):.1f} MB")
+
+
+def respace(title, text):
+    """Chrome drops the space where a heading wraps ("Sixfables"): take the spacing from the page itself."""
+    title = " ".join(title.split())
+    found = re.search(r"\s*".join(map(re.escape, title.replace(" ", ""))), text)
+    return " ".join(found.group().split()) if found else title
 
 
 def write_html(out, conf, book, texts):
