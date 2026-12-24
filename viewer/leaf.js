@@ -6,19 +6,19 @@
 // first and last frames match the still pages exactly.
 
 const PI = Math.PI;
+// Where the eye stands, in page heights: high enough for the leaf to rise as much below the page as above it.
+export const EYE = { y: 0.2, far: 4 };
+// How far a leaf turned by a click rises above the page, in page heights (checked in test/leaf.test.mjs).
+export const LIFT = 0.05, rise = (ratio) => 0.03 + 0.053 * ratio;
 const GRID_X = 190, GRID_Y = 270; // fine enough for a small, slanted roll; stays under 65,536 points
 
-// Shade near the spine, shared with the still pages (see gutterCss).
+// Shade near the spine, shared with the still pages (see gutterCss). It multiplies: the fold never lightens a dark picture.
 const GUTTER = [[0, 0.24], [0.018, 0.115], [0.06, 0.035], [0.13, 0]];
-
-// The paper rises out of the fold and catches the light: a thin bright line beside the dark one.
-const GLINT = { at: 0.03, half: 0.012, force: 0.1 };
 
 export function gutterCss(side, force) {
   const to = side === 'left' ? 'left' : 'right';
   const stops = GUTTER.map(([x, a]) => `rgba(30,24,16,${(a * force).toFixed(4)}) ${x * 100}%`).join(',');
-  const { at, half } = GLINT, glint = (GLINT.force * force).toFixed(3);
-  return `linear-gradient(to ${to},transparent ${(at - half) * 100}%,rgba(255,255,255,${glint}) ${at * 100}%,transparent ${(at + half) * 100}%),linear-gradient(to ${to},${stops})`;
+  return `linear-gradient(to ${to},${stops})`;
 }
 
 const COMMON = `#version 300 es
@@ -78,11 +78,12 @@ void main(){
   if (face && has.x > .5) c = textureGrad(front, uv, dx, dy).rgb;
   if (!face && has.y > .5) c = textureGrad(back, vec2(1. - uv.x, uv.y), dx * vec2(-1., 1.), dy * vec2(-1., 1.)).rgb;
   else if (!face && ghost > 0. && has.x > .5) c = mix(c, textureGrad(front, uv, dx, dy).rgb, ghost);
-  c = mix(c, vec3(.118, .094, .063), spine(uv.x) * gutter);
-  c = mix(c, vec3(1.), max(0., 1. - abs(uv.x - ${GLINT.at.toFixed(3)}) / ${GLINT.half.toFixed(3)}) * ${GLINT.force.toFixed(3)} * gutter);
+  c *= mix(vec3(1.), vec3(.118, .094, .063), spine(uv.x) * gutter);
   vec3 n = vec3(-sin(turn) * dir, cos(turn)); if (!face) n = -n;
   float light = dot(n, vec3(-.34, -.22, .9)) / .9;
-  c *= clamp(.5 + .5 * light, .42, 1.045);
+  float lit = clamp(.5 + .5 * light, .42, 1.045);
+  if (!face && has.y < .5) lit = mix(lit, 1., .7); // a blank back stays the color of paper, not grey
+  c *= lit;
   float bent = sin(turn);
   c += .07 * pow(max(dot(n, normalize(vec3(-.3, -.2, 1.))), 0.), 30.) * bent + .02 * grain(uv * size * 1.5) * bent;
   c *= 1. - shadow(ground) * (1. - smoothstep(0., .6, turn));
@@ -174,12 +175,11 @@ export class Leaf {
     this.gl = gl;
   }
 
-  // width and height of a page, canvas margin around the double page, in CSS pixels
-  resize(W, H, margin, ratio) {
-    Object.assign(this, { W, H, margin });
-    this.view = [-W - margin, -margin, 2 * (W + margin), H + 2 * margin];
-    this.canvas.width = Math.round(this.view[2] * ratio);
-    this.canvas.height = Math.round(this.view[3] * ratio);
+  // width and height of a page, then of the canvas, in CSS pixels
+  resize(W, H, width, height, ratio) {
+    Object.assign(this, { W, H, width, height });
+    this.canvas.width = Math.round(width * ratio);
+    this.canvas.height = Math.round(height * ratio);
   }
 
   // Decode and upload ahead of time, so that the first frame of a turn is ready.
@@ -212,8 +212,8 @@ export class Leaf {
     }).catch(() => this.textures.delete(page));
   }
 
-  // pages: rectangle [left, top, right, bottom] that receives the shadow
-  draw({ front, back, gy, px, py, pages, gutter, fade = 1, ghost = 0 }) {
+  // x, y: head of the spine on the canvas; pages: rectangle [left, top, right, bottom] that receives the shadow
+  draw({ x, y, front, back, gy, px, py, pages, gutter, fade = 1, ghost = 0 }) {
     const { gl, W, H } = this;
     if (!gl) return;
     this.front = front; this.back = back;
@@ -229,7 +229,7 @@ export class Leaf {
       gl.uniform2f(at.fold, f.x, f.y);
       gl.uniform2f(at.dir, f.dx, f.dy);
       gl.uniform1f(at.radius, f.r);
-      gl.uniform4fv(at.view, this.view);
+      gl.uniform4f(at.view, -x, -y, this.width, this.height);
       gl.uniform1f(at.fade, fade);
     };
     common(this.shade);
@@ -243,7 +243,7 @@ export class Leaf {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     const { at } = this.leaf;
-    gl.uniform3f(at.eye, 0, H * 0.45, H * 3.2);
+    gl.uniform3f(at.eye, 0, H * EYE.y, H * EYE.far);
     gl.uniform3fv(at.paper, this.paper);
     gl.uniform1f(at.gutter, gutter);
     gl.uniform1f(at.ghost, ghost);

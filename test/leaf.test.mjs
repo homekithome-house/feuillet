@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { roll } from '../viewer/leaf.js';
+import { EYE, LIFT, rise, roll } from '../viewer/leaf.js';
 
 const W = 500, H = 700, near = (a, b) => Math.abs(a - b) < 1e-6;
 
@@ -28,4 +28,25 @@ test('paper does not stretch: the hand stays within reach of the spine', () => {
 test('the direction of the roll is a unit vector', () => {
   const { dx, dy } = roll(W, H, H, 120, 420);
   assert.ok(near(Math.hypot(dx, dy), 1));
+});
+
+test('a leaf turned by a click stays within the air kept above the page', () => {
+  const H = 1000, far = EYE.far * H, eye = EYE.y * H;
+  for (const ratio of [0.6, 0.707, 1, 1.414]) {
+    const W = ratio * H;
+    let top = 0;
+    for (let e = 0; e <= 1; e += 0.02) {
+      const f = roll(W, H, 0.9 * H, W - 2 * W * e, 0.9 * H - LIFT * H * Math.sin(Math.PI * e)), r = Math.max(f.r, 0.001);
+      for (let u = 0; u <= 1; u += 0.05) {
+        for (const v of [0, 1]) {
+          const s = (u * W - f.x) * f.dx + (v * H - f.y) * f.dy;
+          let y = v * H, z = 0;
+          if (s > Math.PI * r) { y -= (2 * s - Math.PI * r) * f.dy; z = 2 * r; }
+          else if (s > 0) { y += (r * Math.sin(s / r) - s) * f.dy; z = r * (1 - Math.cos(s / r)); }
+          top = Math.min(top, eye + ((y - eye) * far) / (far - z));
+        }
+      }
+    }
+    assert.ok(-top <= rise(ratio) * H + 1, `ratio ${ratio}: ${-top}`);
+  }
 });

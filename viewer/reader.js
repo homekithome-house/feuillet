@@ -1,4 +1,4 @@
-import { Leaf, gutterCss } from './leaf.js';
+import { Leaf, LIFT, gutterCss, rise } from './leaf.js';
 import { STRINGS } from './strings.js';
 
 const $ = (tag, props = {}, ...children) => {
@@ -17,6 +17,7 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const weight = (bytes, t) => bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} ${t.kb}` : `${Math.round(bytes / 1e6)} ${t.mb}`;
 const MAX_ZOOM = 4;
+const NOTE = 68; // a note under the page: 24 px of air, 44 px of text
 
 class Reader {
   constructor(root, book) {
@@ -73,8 +74,10 @@ class Reader {
     this.canvas.hidden = true;
     this.edgeL = $('div', { className: 'edge left' });
     this.edgeR = $('div', { className: 'edge right' });
-    this.bookEl = $('div', { className: 'book' }, this.edgeL, this.edgeR, this.left, this.right, this.canvas);
+    this.bookEl = $('div', { className: 'book' }, this.edgeL, this.edgeR, this.left, this.right);
     this.zoomEl = $('div', { className: 'zoomed' }, this.bookEl);
+    // the leaf flies above everything on the screen, bar and title included
+    this.air = $('div', { className: 'air' }, this.canvas);
     this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl);
     this.words = $('div', { className: 'unseen' });
     this.live = $('div', { className: 'unseen', 'aria-live': 'polite' });
@@ -110,7 +113,7 @@ class Reader {
     this.colophon = this.credit('colophon');
     this.glance = $('div', { className: 'glance', 'aria-hidden': 'true' });
     this.glance.hidden = true;
-    root.append(this.head, this.stage, this.prev, this.next, this.colophon, this.glance, this.panel, this.bar, this.words, this.live);
+    root.append(this.head, this.stage, this.prev, this.next, this.colophon, this.glance, this.panel, this.bar, this.air, this.words, this.live);
     this.root = root;
   }
 
@@ -123,25 +126,20 @@ class Reader {
     const style = getComputedStyle(this.stage);
     const pad = (s) => parseFloat(style.getPropertyValue(`padding-${s}`));
     const w = box.width - pad('left') - pad('right'), h = box.height - pad('top') - pad('bottom');
-    const alone = Math.min(h, w / ratio), double = Math.min(h, w / 2 / ratio);
+    // room for the turning leaf above the page, and for a note under a page that is alone
+    const most = Math.min(h, (pad('top') + h / 2 - 8) / (0.5 + rise(ratio)));
+    const alone = Math.min(most, h - NOTE, w / ratio), double = Math.min(most, w / 2 / ratio);
     this.single = double < alone * 0.72 && box.width < 1000;
     this.H = Math.floor(this.single ? alone : double);
     this.W = Math.round(this.H * ratio);
-    // alone on a tall screen, the page sits under the header and leaves the empty space near the thumb
-    this.centre = { x: pad('left') + w / 2, y: pad('top') + (this.single ? this.H : h) / 2 };
+    this.centre = { x: pad('left') + w / 2, y: pad('top') + h / 2 };
     this.root.classList.toggle('single', this.single);
     const force = this.single ? 0 : 1;
     this.gutter = force;
     this.left.gutter.style.background = gutterCss('left', force);
     this.right.gutter.style.background = gutterCss('right', force);
     Object.assign(this.bookEl.style, { width: `${this.W}px`, height: `${this.H}px` });
-    const margin = Math.round(this.H * 0.16);
-    if (this.leaf) {
-      this.leaf.resize(this.W, this.H, margin, 2);
-      Object.assign(this.canvas.style, {
-        left: `${-this.W - margin}px`, top: `${-margin}px`, width: `${2 * (this.W + margin)}px`, height: `${this.H + 2 * margin}px`,
-      });
-    }
+    this.leaf?.resize(this.W, this.H, box.width, box.height, 2);
   }
 
   // [left page, right page] visible when the book is open at page n
@@ -157,9 +155,16 @@ class Reader {
     return l && !r ? this.W / 2 : 0;
   }
 
-  place(shift) {
+  // a page that is alone makes room for the note under it: both are centred together
+  restLift(n) {
+    return this.single && ((n === this.count && this.book.credit) || (n === 1 && this.back?.isConnected)) ? NOTE / 2 : 0;
+  }
+
+  place(shift, lift) {
     this.shift = shift;
-    this.bookEl.style.transform = `translate3d(${this.centre.x + shift}px,${this.centre.y - this.H / 2}px,0)`;
+    this.lift = lift;
+    this.top = this.centre.y - this.H / 2 - lift;
+    this.bookEl.style.transform = `translate3d(${this.centre.x + shift}px,${this.top}px,0)`;
   }
 
   // ---- still pages -----------------------------------------------------------------------------
@@ -179,6 +184,7 @@ class Reader {
     slot.still.style.backgroundImage = `url(thumbs/${three(n)}.webp)`;
     slot.still.src = `pages/${three(n)}.webp`;
     slot.still.alt = `${this.t.page} ${n}`;
+    if (this.book.pages[n - 1].links?.some((l) => l.page)) this.spread(this.page).forEach((p) => p && this.plate(p));
     for (const link of this.book.pages[n - 1].links || []) {
       const [x, y, w, h] = link.box;
       const a = $('a', { draggable: false });
@@ -206,7 +212,8 @@ class Reader {
     if (this.asked && this.asked.page !== this.page) { if (this.query === this.asked.query) this.query = null; this.asked = null; }
     this.fill(this.left, l);
     this.fill(this.right, r);
-    this.place(this.restShift([l, r]));
+    this.remember();
+    this.place(this.restShift([l, r]), this.restLift(this.page));
     this.edges(this.page);
     this.root.classList.toggle('closed-front', !l);
     this.root.classList.toggle('closed-back', !r);
@@ -225,7 +232,6 @@ class Reader {
     this.panel.refresh?.();
     this.sign();
     this.emit('page', { pages: seen });
-    this.remember();
     clearTimeout(this.ahead);
     this.ahead = setTimeout(() => this.prepare(), 60);
   }
@@ -249,10 +255,10 @@ class Reader {
   // thickness of the paper on each side, as in a real book
   edges(n) {
     if (this.single) { this.edgeL.style.width = this.edgeR.style.width = 0; return; }
-    const most = clamp(this.count / 5, 6, 14), done = (n - 1) / Math.max(1, this.count - 1);
-    const [l, r] = this.spread(n);
-    this.edgeL.style.width = `${l && r ? Math.round(3 + (most - 3) * done) : 0}px`;
-    this.edgeR.style.width = `${l && r ? Math.round(3 + (most - 3) * (1 - done)) : 0}px`;
+    const all = clamp(Math.round(this.count / 9), 2, 10), done = (n - 1) / Math.max(1, this.count - 1);
+    const [l, r] = this.spread(n), part = (x) => Math.max(1, Math.round(all * x));
+    this.edgeL.style.width = `${l ? part(r ? done : 1) : 0}px`;
+    this.edgeR.style.width = `${r ? part(l ? 1 - done : 1) : 0}px`;
   }
 
   // ---- turning ---------------------------------------------------------------------------------
@@ -281,7 +287,7 @@ class Reader {
     const hurried = performance.now() - (this.lastGo || 0) < 700;
     this.lastGo = performance.now();
     this.begin(n, this.H * 0.9);
-    this.release(true, hurried ? 420 : 760, easeInOut, this.H * 0.13);
+    this.release(true, hurried ? 420 : 760, easeInOut, this.H * LIFT);
   }
 
   begin(n, gy) {
@@ -291,6 +297,7 @@ class Reader {
     this.turning = {
       n, ahead, gy, front: start[1], back: end[0],
       from: this.restShift(start), to: this.restShift(end),
+      low: this.restLift(ahead ? this.page : n), high: this.restLift(ahead ? n : this.page),
       px: ahead ? this.W : -this.W, py: gy,
       pages: [this.single ? 0 : (start[0] ? -this.W : 0), 0, end[1] ? this.W : 0, this.H],
     };
@@ -306,8 +313,8 @@ class Reader {
   paint() {
     const T = this.turning;
     const done = clamp((this.W - T.px) / (2 * this.W), 0, 1);
-    this.place(T.from + (T.to - T.from) * done);
-    this.leaf.draw({ ...T, gutter: this.gutter, fade: this.single ? clamp((1 - done) * 5, 0, 1) : 1, ghost: this.single ? 0.12 : 0 });
+    this.place(T.from + (T.to - T.from) * done, T.low + (T.high - T.low) * done);
+    this.leaf.draw({ ...T, x: this.centre.x + this.shift, y: this.top, gutter: this.gutter, fade: this.single ? clamp((1 - done) * 5, 0, 1) : 1, ghost: this.single ? 0.06 : 0 });
   }
 
   // let go of the leaf: it falls on the side of `complete`
@@ -334,7 +341,7 @@ class Reader {
     this.root.classList.remove('turning');
     if (T.complete) { this.page = T.n; this.hideHint(); }
     if (T.complete || !T.peel) this.show();
-    else { this.canvas.hidden = true; const [l, r] = this.spread(this.page); this.fill(this.left, l); this.fill(this.right, r); this.place(this.restShift([l, r])); this.mark(); }
+    else { this.canvas.hidden = true; const [l, r] = this.spread(this.page); this.fill(this.left, l); this.fill(this.right, r); this.place(this.restShift([l, r]), this.restLift(this.page)); this.mark(); }
     // the leaf stays on screen until the still image under it is decoded
     if (T.complete) {
       const slots = [this.left, this.right].filter((s) => s.n && !s.still.complete);
@@ -395,8 +402,9 @@ class Reader {
     let n = 0;
     try { n = Number(localStorage.getItem(this.place0)); } catch { /* private window */ }
     if (this.page !== 1 || !(n > 2 && n <= this.count)) return;
-    this.back = $('button', { type: 'button', className: 'back', onclick: () => { this.back.remove(); this.go(n); this.stage.focus(); } }, this.t.resume(n));
+    this.back = $('button', { type: 'button', className: 'back', onclick: () => { this.go(n); this.stage.focus(); } }, this.t.resume(n));
     this.bar.before(this.back);
+    this.place(this.shift, this.restLift(1));
     this.sign();
   }
 
@@ -406,8 +414,56 @@ class Reader {
     if (!a) return;
     const n = a.link.page, r = a.getBoundingClientRect(), w = 132, h = w / this.book.pages[n - 1].ratio;
     this.glance.replaceChildren($('img', { alt: '', src: `thumbs/${three(n)}.webp` }), $('span', {}, `${this.t.page} ${n}`));
-    const room = r.top > h + 60;
-    this.glance.style.cssText = `width:${w}px;left:${clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8)}px;top:${room ? r.top - h - 44 : r.bottom + 12}px`;
+    const { x, y } = this.clearing(r, w, h + 34);
+    this.glance.style.cssText = `width:${w}px;left:${x}px;top:${y}px`;
+  }
+
+  // the emptiest place for a w x h note near the zone r: beside it, above, below, or off the page
+  clearing(r, w, h) {
+    const near = (a, b, size) => [a, (a + b - size) / 2, b - size], out = 14;
+    const left = this.centre.x + this.shift - (this.left.n ? this.W : 0), right = this.centre.x + this.shift + (this.right.n ? this.W : 0);
+    const spots = [];
+    for (const x of [r.right + out, r.left - w - out, left - w - out, right + out]) for (const y of near(r.top, r.bottom, h)) spots.push([x, y]);
+    for (const y of [r.top - h - out, r.bottom + out]) for (const x of near(r.left, r.right, w)) spots.push([x, y]);
+    let best = null;
+    for (const [x0, y0] of spots) {
+      const x = clamp(x0, 8, innerWidth - w - 8), y = clamp(y0, 8, innerHeight - h - 64);
+      if (x < r.right && x + w > r.left && y < r.bottom && y + h > r.top) continue;
+      const far = Math.hypot(Math.max(r.left - x - w, x - r.right, 0), Math.max(r.top - y - h, y - r.bottom, 0));
+      const cost = far + 12 * this.ink(x, y, w, h);
+      if (!best || cost < best.cost) best = { x, y, cost };
+    }
+    return best || { x: clamp(r.left, 8, innerWidth - w - 8), y: clamp(r.bottom + out, 8, innerHeight - h - 64) };
+  }
+
+  // how much is printed under a rectangle of the screen, read on the thumbnails: 0 for plain paper
+  ink(x, y, w, h) {
+    let worst = 0;
+    for (const s of [this.left, this.right]) {
+      const at = s.n && this.plate(s.n);
+      if (!at) continue;
+      const x0 = this.centre.x + this.shift - (s === this.left ? this.W : 0), k = at.width / this.W;
+      const a = clamp(Math.floor((x - x0) * k), 0, at.width), b = clamp(Math.ceil((x + w - x0) * k), 0, at.width);
+      const c = clamp(Math.floor((y - this.top) * k), 0, at.height), d = clamp(Math.ceil((y + h - this.top) * k), 0, at.height);
+      let n = 0, sum = 0, square = 0;
+      for (let j = c; j < d; j++) for (let i = a; i < b; i++) { const v = at.data[(j * at.width + i) * 4 + 1]; n++; sum += v; square += v * v; }
+      if (n) worst = Math.max(worst, Math.sqrt(Math.max(0, square / n - (sum / n) ** 2)));
+    }
+    return worst;
+  }
+
+  plate(n) {
+    this.plates ??= new Map();
+    if (this.plates.has(n)) return this.plates.get(n);
+    const image = new Image();
+    this.plates.set(n, null);
+    image.onload = () => {
+      const c = new OffscreenCanvas(image.naturalWidth, image.naturalHeight).getContext('2d', { willReadFrequently: true });
+      c.drawImage(image, 0, 0);
+      try { this.plates.set(n, c.getImageData(0, 0, c.canvas.width, c.canvas.height)); } catch { /* another origin: every place looks empty */ }
+    };
+    image.src = `thumbs/${three(n)}.webp`;
+    return null;
   }
 
   // ---- zoom ------------------------------------------------------------------------------------
@@ -416,7 +472,7 @@ class Reader {
     const v = this.view, { width, height } = this.box;
     if (v.z <= 1.02) { v.z = 1; v.x = v.y = 0; } else {
       const bw = (this.single ? 1 : 2) * this.W * v.z, bh = this.H * v.z;
-      const cx = this.centre.x * v.z, cy = this.centre.y * v.z, air = 24;
+      const cx = this.centre.x * v.z, cy = (this.centre.y - this.lift) * v.z, air = 24;
       const range = (size, c, room) => (size + 2 * air <= room ? [room / 2 - c, room / 2 - c] : [room - air - size / 2 - c, air + size / 2 - c]);
       const [x0, x1] = range(bw, cx, width), [y0, y1] = range(bh, cy, height);
       v.x = clamp(v.x, x0, x1); v.y = clamp(v.y, y0, y1);
@@ -431,6 +487,7 @@ class Reader {
 
   zoomAt(z, x, y, glide = false) {
     this.finish();
+    this.canvas.hidden = true;
     const v = this.view, before = v.z;
     z = clamp(z, 1, MAX_ZOOM);
     v.x = x - ((x - v.x) * z) / v.z;
@@ -462,7 +519,7 @@ class Reader {
     let press = null, pinch = null, lastTap = 0, tapTimer, wheel = 0, wheelRest;
     const at = (e) => ({ x: e.clientX - this.box.left, y: e.clientY - this.box.top });
     // position relative to the spine
-    const inBook = (p) => ({ x: p.x - this.centre.x - this.shift, y: p.y - this.centre.y + this.H / 2 });
+    const inBook = (p) => ({ x: p.x - this.centre.x - this.shift, y: p.y - this.top });
 
     stage.addEventListener('pointerdown', (e) => {
       if (e.button) return;
@@ -580,6 +637,7 @@ class Reader {
     }, { passive: false });
 
     addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') this.root.classList.remove('leafing');
       if (e.target.closest?.('input') && e.key !== 'Escape') return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const onButton = e.target.closest?.('button, a');
@@ -593,6 +651,7 @@ class Reader {
       if (!act || (e.key === ' ' && onButton)) return;
       e.preventDefault();
       this.wake(true);
+      this.root.classList.add('leafing'); // the frame of the keyboard steps back while one reads
       act();
     });
 
@@ -720,9 +779,9 @@ class Reader {
   sign() {
     this.colophon.hidden = !this.book.credit || this.page < this.count;
     // both notes stand beside the closed book, or under the page when it is alone
-    const { x, y } = this.centre, foot = y + this.H / 2;
+    const { x } = this.centre, foot = this.top + this.H;
     this.colophon.style.cssText = this.single ? `left:0;right:0;top:${foot + 24}px;text-align:center` : `left:${x + this.W / 2 + 36}px;top:${foot - 48}px`;
-    if (this.back) this.back.style.cssText = this.single ? `left:50%;transform:translateX(-50%);top:${Math.min(foot + 24, this.box.height - 108)}px` : `left:${x + this.W / 2 + 36}px;top:${foot - 44}px`;
+    if (this.back) this.back.style.cssText = this.single ? `left:50%;transform:translateX(-50%);top:${foot + 24}px` : `left:${x + this.W / 2 + 36}px;top:${foot - 44}px`;
   }
 
   contentsPanel() {

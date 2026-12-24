@@ -36,7 +36,7 @@ def cicada():
 
 def crow():
     leaves = "".join(path(f"M{x} {y} q18 -26 44 -20 q-10 26 -44 20Z", MOSS) for x, y in [(60, 356), (300, 392), (352, 372), (24, 330)])
-    return NIGHT, circle(290, 170, 92, SNOW) + line("M-10 330 Q160 372 430 392", CLAY, 13) + leaves \
+    return "#8fa5ae", circle(290, 170, 92, SNOW) + line("M-10 330 Q160 372 430 392", CLAY, 13) + leaves \
         + path("M96 452 L150 330 C150 236 196 176 262 176 C300 176 318 198 322 222 L378 246 L318 250 C312 330 250 372 178 366 Z", "#0d141c") \
         + circle(284, 210, 6, GOLD) + line("M196 366 l-4 26 M222 364 l0 28", "#0d141c", 5) \
         + path("M352 262 l56 22 l-10 34 l-56 -22Z", GOLD) + circle(372, 288, 4, CLAY) + circle(388, 300, 3, CLAY)
@@ -129,6 +129,26 @@ Le monde est plein de gens qui ne sont pas plus sages :
 Tout bourgeois veut bâtir comme les grands seigneurs,
 >Tout petit prince a des ambassadeurs,
 >Tout marquis veut avoir des pages."""),
+    ("Le Renard et les Raisins", "Livre III, fable 11", grapes, """Certain Renard gascon, d’autres disent normand,
+Mourant presque de faim, vit au haut d’une treille
+>Des raisins mûrs apparemment,
+>Et couverts d’une peau vermeille.
+Le galand en eût fait volontiers un repas ;
+>Mais comme il n’y pouvait atteindre :
+« Ils sont trop verts, dit-il, et bons pour des goujats. »
+>Fit-il pas mieux que de se plaindre ?"""),
+    ("La Poule aux œufs d’or", "Livre V, fable 13", hen, """L’avarice perd tout en voulant tout gagner.
+>Je ne veux, pour le témoigner,
+Que celui dont la Poule, à ce que dit la Fable,
+>Pondait tous les jours un œuf d’or.
+Il crut que dans son corps elle avait un trésor.
+Il la tua, l’ouvrit, et la trouva semblable
+À celles dont les œufs ne lui rapportaient rien,
+S’étant lui-même ôté le plus beau de son bien.
+>Belle leçon pour les gens chiches :
+Pendant ces derniers temps, combien en a-t-on vus
+Qui du soir au matin sont pauvres devenus
+>Pour vouloir trop tôt être riches ?"""),
     ("Le Loup et l’Agneau", "Livre I, fable 10", wolf, """La raison du plus fort est toujours la meilleure :
 >Nous l’allons montrer tout à l’heure.
 >Un Agneau se désaltérait
@@ -158,41 +178,23 @@ On me l’a dit : il faut que je me venge. »
 >Là-dessus, au fond des forêts
 >Le Loup l’emporte, et puis le mange,
 >Sans autre forme de procès."""),
-    ("Le Renard et les Raisins", "Livre III, fable 11", grapes, """Certain Renard gascon, d’autres disent normand,
-Mourant presque de faim, vit au haut d’une treille
->Des raisins mûrs apparemment,
->Et couverts d’une peau vermeille.
-Le galand en eût fait volontiers un repas ;
->Mais comme il n’y pouvait atteindre :
-« Ils sont trop verts, dit-il, et bons pour des goujats. »
->Fit-il pas mieux que de se plaindre ?"""),
-    ("La Poule aux œufs d’or", "Livre V, fable 13", hen, """L’avarice perd tout en voulant tout gagner.
->Je ne veux, pour le témoigner,
-Que celui dont la Poule, à ce que dit la Fable,
->Pondait tous les jours un œuf d’or.
-Il crut que dans son corps elle avait un trésor.
-Il la tua, l’ouvrit, et la trouva semblable
-À celles dont les œufs ne lui rapportaient rien,
-S’étant lui-même ôté le plus beau de son bien.
->Belle leçon pour les gens chiches :
-Pendant ces derniers temps, combien en a-t-on vus
-Qui du soir au matin sont pauvres devenus
->Pour vouloir trop tôt être riches ?"""),
 ]
+
+PAGE = 22  # verses on a page: 13 px at least on a phone
 
 CSS = """
 @font-face{font-family:News;src:url(fonts/FONT);font-weight:200 800}
 @page{size:140mm 200mm;margin:0} *{box-sizing:border-box;margin:0}
-body{font:400 10.6pt/1.36 News,Georgia,serif;color:#22303a}
+body{font:400 13.9pt/1.32 News,Georgia,serif;color:#22303a}
 section{width:140mm;height:200mm;position:relative;overflow:hidden;break-after:page;background:#fbf8f1}
 section:last-child{break-after:auto} svg{position:absolute;inset:0;width:100%;height:100%}
-.text{padding:15mm 14mm 0 20mm} h1{font-weight:300;font-size:46pt;line-height:.98;letter-spacing:-.02em}
+.text{padding:13mm 6mm 0 13mm} h1{font-weight:300;font-size:46pt;line-height:.98;letter-spacing:-.02em}
 h2{font-weight:300;font-size:22pt;line-height:1.08;letter-spacing:-.01em;margin-bottom:2mm}
-.from{color:#6b665b;margin-bottom:7mm} .v1{padding-left:7mm} .v2{padding-left:14mm}
-.no{position:absolute;bottom:10mm;right:14mm;font-size:9pt;color:#6b665b}
-.cover{background:#b4532f;color:#fbf8f1} .cover h1{position:absolute;left:14mm;top:16mm} .cover p{position:absolute;left:14mm;bottom:14mm;font-size:13pt}
-.toc a{display:flex;justify-content:space-between;gap:8mm;padding:3.4mm 0;border-bottom:.25mm solid #cfc7b6;color:inherit;text-decoration:none}
-.small{position:absolute;left:14mm;right:30mm;bottom:14mm;color:#6b665b} .small a{color:inherit}
+.from{color:#6b665b;margin-bottom:6mm} .v1{padding-left:6mm} .v2{padding-left:12mm}
+.no{position:absolute;bottom:8mm;right:13mm;font-size:13.9pt;color:#6b665b}
+.cover{background:#b4532f;color:#fbf8f1} .cover h1{position:absolute;left:14mm;top:16mm} .cover p{position:absolute;left:14mm;bottom:14mm;font-size:16pt}
+.toc{padding-right:13mm} .toc a{display:flex;justify-content:space-between;gap:8mm;padding:3.4mm 0;border-bottom:.25mm solid #cfc7b6;color:inherit;text-decoration:none}
+.small{position:absolute;left:14mm;right:18mm;bottom:14mm;color:#6b665b;text-wrap:pretty} .small a{color:inherit}
 """
 
 
@@ -202,14 +204,19 @@ def build():
         line(f"M{x} 600 Q{x + 4} 500 {x + b} {t}", NIGHT, 3) for x, b, t in [(60, 14, 392), (84, -8, 420), (120, 18, 372), (300, -14, 400), (352, 10, 360)])
     svg = lambda ground, art: f'<svg viewBox="0 0 420 600" aria-hidden="true"><rect width="420" height="600" fill="{ground}"/>{art}</svg>'
     pages = [f'<section class="cover">{svg(CLAY, sun)}<h1>Six <br>fables</h1><p style="color:#fbf8f1">Jean de La Fontaine</p></section>',
-             '<section><p class="small">Texte du domaine public. Planches dessinées pour cet exemple, sous licence MIT. Caractère Newsreader, licence OFL.<br>'
-             '<a href="https://fr.wikisource.org/wiki/Fables_de_La_Fontaine">Les Fables sur Wikisource</a></p></section>']
+             f'<section>{svg(SAND, "".join(circle(35 + 70 * (k % 6), 50 + 100 * (k // 6), 9, CLAY if (k + k // 6) % 3 else GOLD) for k in range(36)))}</section>']
+    colophon = ('<section><p class="small">Texte du domaine public. Planches dessinées pour cet exemple, sous licence MIT. Caractère Newsreader, licence OFL.<br>'
+             '<a href="https://fr.wikisource.org/wiki/Fables_de_La_Fontaine">Les Fables sur Wikisource</a></p></section>')
     rows = "".join(f'<a href="#f{i}"><span>{t}</span><span>{5 + 2 * i}</span></a>' for i, (t, *_) in enumerate(FABLES))
     pages.append(f'<section class="text toc"><h2 style="margin-bottom:9mm">Table</h2>{rows}<span class="no">3</span></section>')
     for i, (title, source, plate, verse) in enumerate(FABLES):
-        lines = "".join(f'<div class="v{len(l) - len(l.lstrip(">"))}">{l.lstrip(">")}</div>' for l in verse.splitlines())
+        verses = [f'<div class="v{len(l) - len(l.lstrip(">"))}">{l.lstrip(">")}</div>' for l in verse.splitlines()]
+        here, rest = verses[:PAGE], verses[PAGE:]
         pages.append(f"<section>{svg(*plate())}</section>")
-        pages.append(f'<section class="text" id="f{i}"><h2>{title.replace("veut faire", "veut <br>faire")}</h2><p class="from">{source}</p>{lines}<span class="no">{5 + 2 * i}</span></section>')
+        pages.append(f'<section class="text" id="f{i}"><h2>{title.replace("veut faire", "veut <br>faire")}</h2><p class="from">{source}</p>{"".join(here)}<span class="no">{5 + 2 * i}</span></section>')
+        if rest:
+            pages.append(f'<section class="text">{"".join(rest)}<span class="no">{6 + 2 * i}</span></section>')
+    pages.append(colophon)
     pages.append(f'<section class="cover">{svg(CLAY, circle(210, 300, 60, GOLD))}</section>')
     (HERE / "fables.html").write_text(f'<!doctype html><html lang="fr"><meta charset="utf-8"><title>Six fables</title><style>{CSS.replace("FONT", font)}</style>{"".join(pages)}</html>\n', "utf-8")
     chrome = sys.argv[1] if len(sys.argv) > 1 else "google-chrome"
