@@ -29,7 +29,9 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .turning .stage { cursor: grabbing; }
 .is-zoomed .stage { cursor: zoom-out; }
 .is-zoomed .stage:active { cursor: grabbing; }
-.stage:focus-visible::after { content: ''; position: absolute; inset: 4px; border: 2px solid var(--ink); pointer-events: none; }
+.stage:focus-visible .book::after { content: ''; position: absolute; inset: -7.5px -7.5px -7.5px calc(-100% - 7.5px); border: 1.5px solid var(--ink); pointer-events: none; }
+.single .stage:focus-visible .book::after, .closed-front .stage:focus-visible .book::after { left: -7.5px; }
+.reader:not(.single).closed-back .stage:focus-visible .book::after { right: calc(100% - 7.5px); }
 .zoomed { position: absolute; inset: 0; transform-origin: 0 0; }
 .zoomed.glide { transition: transform .38s cubic-bezier(.22, 1, .36, 1); }
 .zoomed.soft { animation: soft .3s ease-out; }
@@ -52,12 +54,12 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 
 /* links of the document: framed on hover, on focus, and for a moment when the page opens */
 .over a { position: absolute; border-radius: 2px; }
-.over a::before { content: ''; position: absolute; inset: -3px -5px; border: 1px solid var(--ink); border-radius: 3px; opacity: 0; transition: opacity .2s; animation: tell 1.9s .35s ease-out; }
+.over a::before { content: ''; position: absolute; inset: -3px -5px; border: 1px solid var(--ink); border-radius: 3px; opacity: 0; transition: opacity .2s; animation: tell 1.2s .35s ease-out; }
 .over a:hover::before, .over a:focus-visible::before { opacity: 1; }
 .over a:focus-visible { outline: none; }
 .over a:focus-visible::before { border-width: 2px; }
-.turning .over a::before { animation: none; }
-@keyframes tell { 0%, 100% { opacity: 0; } 25%, 55% { opacity: .55; } }
+.turning .over a::before, .told a::before { animation: none; }
+@keyframes tell { 0%, 100% { opacity: 0; } 25%, 55% { opacity: .3; } }
 .hit { position: absolute; border: 1.5px solid var(--ink); background: rgba(255, 214, 90, .34); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
 
 /* ---- controls ---- */
@@ -142,8 +144,8 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .glance { position: absolute; z-index: 1; padding: 6px 6px 0; background: var(--panel); box-shadow: 0 10px 30px -8px rgba(40, 32, 20, .5); pointer-events: none; text-align: center; animation: soft .18s ease-out; }
 .glance img { display: block; width: 100%; }
 .glance span { display: block; padding: 5px 0 6px; font-size: 13px; }
-.reader .back { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); height: 44px; padding: 0 18px; background: var(--panel); font-size: var(--label-size); box-shadow: 0 6px 22px -8px rgba(40, 32, 20, .5); }
-.back:hover { text-decoration: underline; text-underline-offset: 5px; }
+.reader .back { position: absolute; height: 44px; font-size: 15px; text-align: left; white-space: nowrap; text-decoration: underline; text-underline-offset: 5px; }
+.reader .back:hover { text-decoration-thickness: 2px; }
 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre-line; }
 .failed { margin: 30vh auto 0; text-align: center; }
@@ -157,7 +159,6 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
   .bar button { padding: 0 10px; }
   .bar .sign, .bar .full, .bar .pdf, .bar .wide { display: none; }
   .group.zoom { margin: 0; }
-  .reader .back { bottom: calc(66px + env(safe-area-inset-bottom)); }
   .bar .zoom-label { min-width: 0; padding: 0 10px; }
   .panel, .panel.pages { width: 100%; bottom: calc(56px + env(safe-area-inset-bottom)); }
   .pages .scroll { grid-template-columns: repeat(3, 1fr); }

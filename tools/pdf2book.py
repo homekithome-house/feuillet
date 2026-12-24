@@ -46,7 +46,8 @@ DEFAULTS = {
     "theme": {},            # CSS custom properties, see viewer/viewer.css
     "stylesheet": None,     # optional CSS file (fonts...), copied with its folder "fonts"
     "home": None,           # optional {"label": "...", "url": "..."}: link back to your site
-    "credit": None,         # optional {"label": "...", "url": "..."}: discreet signature beside the closed book
+    # signature beside the closed book and at the foot of the contents, never on a page; false turns it off
+    "credit": {"label": "Feuillet", "url": "https://github.com/homekithome-house/feuillet"},
 }
 
 

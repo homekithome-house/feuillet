@@ -136,7 +136,7 @@ class Reader {
     Object.assign(this.bookEl.style, { width: `${this.W}px`, height: `${this.H}px` });
     const margin = Math.round(this.H * 0.16);
     if (this.leaf) {
-      this.leaf.resize(this.W, this.H, margin, Math.min(devicePixelRatio || 1, 2));
+      this.leaf.resize(this.W, this.H, margin, 2);
       Object.assign(this.canvas.style, {
         left: `${-this.W - margin}px`, top: `${-margin}px`, width: `${2 * (this.W + margin)}px`, height: `${this.H + 2 * margin}px`,
       });
@@ -171,6 +171,10 @@ class Reader {
     slot.classList.remove('is-sharp');
     slot.over.replaceChildren();
     if (!n) { slot.still.removeAttribute('src'); return; }
+    // the links of a page show themselves once, not at every visit
+    this.told ??= new Set();
+    slot.over.classList.toggle('told', this.told.has(n));
+    this.told.add(n);
     slot.still.style.backgroundImage = `url(thumbs/${three(n)}.webp)`;
     slot.still.src = `pages/${three(n)}.webp`;
     slot.still.alt = `${this.t.page} ${n}`;
@@ -203,6 +207,8 @@ class Reader {
     this.fill(this.right, r);
     this.place(this.restShift([l, r]));
     this.edges(this.page);
+    this.root.classList.toggle('closed-front', !l);
+    this.root.classList.toggle('closed-back', !r);
     this.canvas.hidden = true;
     const seen = [l, r].filter(Boolean);
     const span = seen.join('–');
@@ -390,6 +396,7 @@ class Reader {
     if (this.page !== 1 || !(n > 2 && n <= this.count)) return;
     this.back = $('button', { type: 'button', className: 'back', onclick: () => { this.back.remove(); this.go(n); this.stage.focus(); } }, this.t.resume(n));
     this.bar.before(this.back);
+    this.sign();
   }
 
   // a reference to a page shows that page before the click
@@ -711,8 +718,10 @@ class Reader {
 
   sign() {
     this.colophon.hidden = !this.book.credit || this.page < this.count;
-    const { x, y } = this.centre;
-    this.colophon.style.cssText = this.single ? `left:0;right:0;top:${y + this.H / 2 + 18}px;text-align:center` : `left:${x + this.W / 2 + 36}px;top:${y + this.H / 2 - 48}px`;
+    // both notes stand beside the closed book, or under the page when it is alone
+    const { x, y } = this.centre, foot = y + this.H / 2;
+    this.colophon.style.cssText = this.single ? `left:0;right:0;top:${foot + 24}px;text-align:center` : `left:${x + this.W / 2 + 36}px;top:${foot - 48}px`;
+    if (this.back) this.back.style.cssText = this.single ? `left:50%;transform:translateX(-50%);top:${Math.min(foot + 24, this.box.height - 108)}px` : `left:${x + this.W / 2 + 36}px;top:${foot - 44}px`;
   }
 
   contentsPanel() {
