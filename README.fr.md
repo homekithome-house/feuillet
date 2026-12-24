@@ -52,12 +52,13 @@ Dans un fichier JSON passé par `--config`. Tous sont facultatifs.
 | `theme` | `{}` | Couleurs et caractères, par exemple `{"ground": "#d8d2c4"}`. Les noms sont en tête de `viewer/viewer.css` |
 | `stylesheet` | aucun | Votre feuille CSS. Un dossier `fonts` placé à côté est copié aussi |
 | `home` | aucun | Lien vers votre site : `{"label": "Mon site", "url": "https://…"}` |
+| `entrance` | allumé | À la première page, le livre tombe sur une table et s'ouvre. `{"desk": "table.jpg"}` pose votre propre image de table, `{"open": false}` laisse le livre fermé, `false` éteint la scène. Un clic ou une touche la coupe |
 | `invite` | allumé | Les mots « Attrapez-moi » à côté du coin qui se soulève, jusqu'à la première page tournée à la main. Votre propre texte, ou `false` |
 | `measure` | éteint | Adresse qui reçoit les chiffres de lecture, par exemple `measure/collect.php`. Voir plus bas |
 | `contact` | éteint | Une offre d'être recontacté, affichée en haut après quelques pages : `label`, `title`, `consent` et `url`, et si vous voulez `text`, `thanks` et `after` (4 pages) |
 | `credit` | allumé | La ligne « Lu avec Feuillet » à côté du livre refermé et au pied du sommaire. `false` la retire |
 
-Après un changement de `theme`, `home`, `invite`, `measure`, `contact` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
+Après un changement de `theme`, `home`, `entrance`, `invite`, `measure`, `contact` ou `credit`, ajoutez `--viewer-only` pour mettre à jour un livre sans refaire ses pages.
 
 ## Écouter la liseuse
 

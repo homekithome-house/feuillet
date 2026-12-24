@@ -52,12 +52,13 @@ Put them in a JSON file and pass it with `--config`. All are optional.
 | `theme` | `{}` | Colours and typefaces, for example `{"ground": "#d8d2c4"}`. The names are at the top of `viewer/viewer.css` |
 | `stylesheet` | none | Your own CSS file. A `fonts` folder beside it is copied too |
 | `home` | none | Link back to your site: `{"label": "My site", "url": "https://…"}` |
+| `entrance` | on | On the first page, the book lands on a table and opens. `{"desk": "table.jpg"}` lays your own picture of a table, `{"open": false}` leaves the book closed, `false` turns the scene off. A click or a key cuts it short |
 | `invite` | on | The words "Catch me" beside the lifting corner, until a page has been turned by hand. Your own text, or `false` |
 | `measure` | off | Address that receives the reading figures, for example `measure/collect.php`. See below |
 | `contact` | off | An offer to be contacted, shown at the top after a few pages: `label`, `title`, `consent` and `url`, and if you want `text`, `thanks` and `after` (4 pages) |
 | `credit` | on | The line "Read with Feuillet" beside the closed book and at the foot of the contents. `false` removes it |
 
-After changing `theme`, `home`, `invite`, `measure`, `contact` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
+After changing `theme`, `home`, `entrance`, `invite`, `measure`, `contact` or `credit`, add `--viewer-only` to refresh a book without rendering its pages again.
 
 ## Listening to the reader
 

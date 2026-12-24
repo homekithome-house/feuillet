@@ -50,3 +50,12 @@ test('a leaf turned by a click stays within the air kept above the page', () => 
     assert.ok(-top <= rise(ratio) * H + 1, `ratio ${ratio}: ${-top}`);
   }
 });
+
+test('the book falls, touches the table twice and stays flat', async () => {
+  const { fall } = await import('../viewer/entrance.js');
+  let before = Infinity;
+  for (let t = 0; t <= 0.72; t += 0.02) { const { height } = fall(t); assert.ok(height <= before && height >= 0); before = height; }
+  assert.equal(fall(0.75).height, 0);
+  assert.ok(fall(0.75).slope > 0 && fall(1.06).slope > 0.02, 'far edge still up, then a small rebound');
+  assert.ok(Math.abs(fall(0.9).slope) < 1e-9 && fall(1.3).slope === 0);
+});

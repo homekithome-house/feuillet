@@ -45,6 +45,8 @@ DEFAULTS = {
     "zoomQuality": 78,
     "theme": {},            # CSS custom properties, see viewer/viewer.css
     "stylesheet": None,     # optional CSS file (fonts...), copied with its folder "fonts"
+    # the book lands on a table and opens; false, or {"desk": "table.jpg", "open": false}
+    "entrance": True,
     "invite": True,         # words beside the corner until a page is turned by hand; your own text, or false
     "home": None,           # optional {"label": "...", "url": "..."}: link back to your site
     "measure": None,        # address that receives the reading figures, e.g. "measure/collect.php"; see server/
@@ -249,7 +251,7 @@ def build(pdf, out, conf):
 
     title = conf["title"] or doc.get_metadata_dict().get("Title") or Path(pdf).stem
     book = {"title": title, "lang": conf["lang"], "count": len(pages), "ratio": pages[0]["ratio"],
-            "pages": pages, "toc": toc, "theme": conf["theme"], "home": conf["home"], "invite": conf["invite"], "measure": conf["measure"], "contact": conf["contact"], "credit": conf["credit"], "download": None}
+            "pages": pages, "toc": toc, "theme": conf["theme"], "home": conf["home"], "entrance": lay_desk(conf, out), "invite": conf["invite"], "measure": conf["measure"], "contact": conf["contact"], "credit": conf["credit"], "download": None}
     if conf["download"]:
         shutil.copy2(pdf, out / Path(pdf).name)
         book["download"] = {"file": Path(pdf).name, "bytes": Path(pdf).stat().st_size}
@@ -265,6 +267,16 @@ def build(pdf, out, conf):
     size = lambda f: sum(p.stat().st_size for p in (out / f).iterdir()) / 1e6
     print(f"{len(pages)} pages, {n_links} link zones, {len(toc)} entries in the contents; "
           f"pages {size('pages'):.1f} MB, zoom {size('zoom'):.1f} MB, thumbs {size('thumbs'):.1f} MB")
+
+
+def lay_desk(conf, out):
+    """The picture of the table travels with the book."""
+    entrance = conf["entrance"]
+    if not isinstance(entrance, dict) or not entrance.get("desk"):
+        return entrance
+    source = Path(conf["_dir"]) / entrance["desk"]
+    shutil.copy2(source, out / f"desk{source.suffix}")
+    return {**entrance, "desk": f"desk{source.suffix}"}
 
 
 def respace(title, text):
@@ -316,6 +328,7 @@ def main():
     if a.viewer_only:
         book = json.loads((a.out / "book.json").read_text("utf-8"))
         book.update({k: conf[k] for k in ("theme", "home", "invite", "measure", "contact", "credit")})
+        book["entrance"] = lay_desk(conf, a.out)
         (a.out / "book.json").write_text(json.dumps(book, ensure_ascii=False, separators=(",", ":")), "utf-8")
         write_html(a.out, conf, book, json.loads((a.out / "text.json").read_text("utf-8"))["pages"])
     else:

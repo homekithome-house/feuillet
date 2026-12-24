@@ -44,11 +44,36 @@ class Reader {
     this.show();
     this.listen();
     this.resume();
-    this.invite();
+    if (book.entrance !== false && this.page === 1 && !location.hash && this.leaf && !calm.matches && !document.hidden) this.enter();
+    else this.invite();
   }
 
-  paperColor(root) {
-    const m = getComputedStyle(this.stage).getPropertyValue('--paper').trim().match(/^#(..)(..)(..)$/);
+  // the book lands on a table, then opens; any gesture puts it straight into the reader's hands
+  async enter() {
+    const { root, book } = this, own = book.entrance || {};
+    const canvas = $('canvas', { className: 'entrance', 'aria-hidden': 'true' });
+    root.classList.add('entering');
+    let scene, whole = false;
+    try {
+      const picture = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
+      const late = new Promise((_, no) => setTimeout(no, 4000, new Error('too slow')));
+      const [{ Entrance }, cover, desk] = await Promise.race([late, Promise.all([import('./entrance.js'), picture(`pages/${three(1)}.webp`), own.desk ? picture(own.desk) : null])]);
+      root.append(canvas);
+      const make = () => ({ x: this.box.left + this.centre.x + this.shift + this.W / 2, y: this.box.top + this.top + this.H / 2, W: this.W, H: this.H });
+      scene = new Entrance(canvas, { cover, desk, ground: this.paperColor(root, '--ground') || [.86, .85, .82], frame: make(), pages: this.count });
+      this.relaid = () => { scene.frame = make(); };
+      whole = await scene.play();
+    } catch (error) { console.warn(error); }
+    this.relaid = null;
+    root.classList.remove('entering');
+    canvas.classList.add('gone');
+    setTimeout(() => (scene ? scene.dispose() : canvas.remove()), 400);
+    if (whole && own.open !== false && !this.back?.isConnected && this.page === 1) setTimeout(() => { if (this.page === 1 && !this.turning) this.step(1); }, 420);
+    else this.invite();
+  }
+
+  paperColor(root, name = '--paper') {
+    const m = getComputedStyle(this.stage).getPropertyValue(name).trim().match(/^#(..)(..)(..)$/);
     return m ? m.slice(1).map((h) => parseInt(h, 16) / 255) : undefined;
   }
 
@@ -685,7 +710,7 @@ class Reader {
     addEventListener('resize', () => {
       clearTimeout(settle);
       settle = setTimeout(() => {
-        this.finish(); this.layout();
+        this.finish(); this.layout(); this.relaid?.();
         this.view = { z: 1, x: 0, y: 0 }; this.applyZoom();
         this.show();
       }, 80);
