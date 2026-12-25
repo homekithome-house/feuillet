@@ -17,6 +17,7 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const weight = (bytes, t) => bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} ${t.kb}` : `${Math.round(bytes / 1e6)} ${t.mb}`;
 const MAX_ZOOM = 4;
+const lying = matchMedia('(orientation: landscape) and (max-height: 520px) and (pointer: coarse)');
 const NOTE = 68; // a note under the page: 24 px of air, 44 px of text
 
 class Reader {
@@ -105,7 +106,11 @@ class Reader {
     this.air = $('div', { className: 'air' }, this.canvas);
     this.lure = $('div', { className: 'lure', 'aria-hidden': 'true' }, $('span', {}, typeof book.invite === 'string' ? book.invite : t.catchMe));
     this.lure.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 44 34"><path class="aside" d="M36 2C38 18 26 27 8 26M15 19L7 26L16 32"/><path class="under" d="M4 27C20 30 31 22 32 7M25 14L32 6L39 14"/></svg>');
-    this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl, this.lure);
+    this.tilt = $('p', { className: 'tilt' });
+    this.tilt.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 34 34" aria-hidden="true"><rect x="10.5" y="4.5" width="13" height="25" rx="2.5"/></svg>');
+    this.tilt.append($('span', {}, t.tilt));
+    this.tilt.hidden = true;
+    this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl, this.lure, this.tilt);
     this.words = $('div', { className: 'unseen' });
     this.live = $('div', { className: 'unseen', 'aria-live': 'polite' });
 
@@ -165,13 +170,17 @@ class Reader {
     const pad = (s) => parseFloat(style.getPropertyValue(`padding-${s}`));
     const w = box.width - pad('left') - pad('right'), h = box.height - pad('top') - pad('bottom');
     // room for the turning leaf above the page, and for a note under a page that is alone
-    const most = Math.min(h, (pad('top') + h / 2 - 8) / (0.5 + rise(ratio)));
+    // on a phone laid on its side the book takes the whole height, and the turning leaf may pass the edge of the screen
+    this.lying = lying.matches;
+    const most = this.lying ? h : Math.min(h, (pad('top') + h / 2 - 8) / (0.5 + rise(ratio)));
     const alone = Math.min(most, h - NOTE, w / ratio), double = Math.min(most, w / 2 / ratio);
     this.single = double < alone * 0.72 && box.width < 1000;
     this.H = Math.floor(this.single ? alone : double);
     this.W = Math.round(this.H * ratio);
     this.centre = { x: pad('left') + w / 2, y: pad('top') + h / 2 };
     this.root.classList.toggle('single', this.single);
+    this.root.classList.toggle('lying', this.lying);
+    if (this.lying) try { localStorage.setItem('book-tilted', '1'); } catch { /* private window */ }
     const force = this.single ? 0 : 1;
     this.gutter = force;
     this.left.gutter.style.background = gutterCss('left', force);
@@ -426,6 +435,13 @@ class Reader {
   // the words beside the corner stay until a page has been turned by hand, or three pages in any other way
   get luring() { return this.book.invite !== false && !this.caught && this.turns < 3 && !!this.leaf && !calm.matches && !!this.neighbour(1); }
 
+  // once the first invitation has done its work, a phone held upright is invited to lie down; never again once it has
+  get tilting() {
+    if (this.book.invite === false || !this.single || this.luring || this.turns < 1 || this.turns > 8 || this.count < 3) return false;
+    if (!matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)').matches) return false;
+    try { return !localStorage.getItem('book-tilted'); } catch { return true; }
+  }
+
   // meanwhile the corner lifts by itself, three times at most: the page can be caught
   invite(wait = 1400, left = 3) {
     if (this.book.invite === false && this.page !== 1) return;
@@ -656,7 +672,10 @@ class Reader {
           if (this.view.z > 1) this.unzoom(); else this.zoomAt(2.5, p.x, p.y, true);
         } else {
           lastTap = now;
-          tapTimer = setTimeout(() => this.root.classList.toggle('quiet'), 330);
+          tapTimer = setTimeout(() => {
+            // the bars cover a lying book: they leave again by themselves
+            if (this.lying && this.root.classList.contains('quiet')) this.wake(true); else this.root.classList.toggle('quiet');
+          }, 330);
         }
       } else if (this.view.z > 1) this.unzoom();
       else if (!inside) { if (q.x > half) this.step(1); else if (q.x < min) this.step(-1); }
@@ -854,6 +873,8 @@ class Reader {
     const edge = x + this.shift + this.W, margin = this.box.width - edge;
     const room = this.single ? this.box.height - foot > 96 && !this.restLift(this.page) : margin > this.lure.firstChild.offsetWidth + 34;
     this.lure.hidden = !this.luring || !room || !!this.back?.isConnected; // one invitation at a time
+    this.tilt.hidden = !this.tilting || this.box.height - foot < 92 || !!this.restLift(this.page) || !!this.back?.isConnected;
+    this.tilt.style.top = `${foot + clamp((this.box.height - foot - 92) / 2, 0, 14)}px`;
     this.lureAt = this.shift;
     this.lure.style.cssText = this.single ? `right:${Math.max(4, margin - 4)}px;top:${foot + 2}px` : `left:${edge + 18}px;bottom:${this.box.height - foot - 4}px`;
   }

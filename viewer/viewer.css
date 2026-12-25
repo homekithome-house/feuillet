@@ -183,6 +183,10 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .single .lure .under { display: inline; }
 .single .lure { display: flex; align-items: flex-end; gap: 4px; padding: 0 0 12px 24px; }
 .single .lure svg { margin: 0; }
+.tilt { position: absolute; left: 0; right: 0; margin: 0; display: flex; justify-content: center; align-items: center; gap: 6px; font: 400 min(17px, 4.5vw)/1.2 var(--display); white-space: nowrap; pointer-events: none; animation: soft .6s ease-out; }
+.tilt svg { flex: none; width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.4; animation: tilt 3.2s .8s ease-in-out 3 both; }
+@keyframes tilt { 0%, 20% { transform: none; } 55%, 80% { transform: rotate(-90deg); } 100% { transform: none; } }
+.is-zoomed .tilt, .turning .tilt { opacity: 0; }
 .is-zoomed .lure, .turning:not(.peeling) .lure { opacity: 0; pointer-events: none; }
 .glance { position: absolute; z-index: 1; padding: 6px 6px 0; background: var(--panel); box-shadow: 0 10px 30px -8px rgba(40, 32, 20, .5); pointer-events: none; text-align: center; animation: soft .18s ease-out; }
 .glance img { display: block; width: 100%; }
@@ -217,4 +221,16 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
   .pages.panel .of-1 .pair img { width: 100%; }
 }
 @media (max-height: 520px) and (min-width: 761px) { .stage { padding: 10px 60px 58px; } .head { display: none; } }
+/* ---- phone on its side: the book takes the whole height, the bars pass over it and leave ---- */
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .stage { padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); }
+  .side { display: none; }
+  .head { display: block; height: 44px; padding: 13px max(18px, env(safe-area-inset-left)) 0; background: var(--ground); }
+  .head .ends { right: max(8px, env(safe-area-inset-right)); top: 0; }
+  .bar { height: 48px; padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); background: var(--ground); z-index: 1; }
+  .entering .head, .entering .bar { opacity: 0; }
+  .quiet .head, .quiet .head * { pointer-events: none; }
+  .panel, .panel.pages { bottom: 48px; }
+  .panel-head { padding-top: 14px; }
+}
 @media (prefers-reduced-motion: reduce) { .reader *, .reader *::before { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }

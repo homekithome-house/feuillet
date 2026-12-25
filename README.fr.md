@@ -53,7 +53,7 @@ Dans un fichier JSON passé par `--config`. Tous sont facultatifs.
 | `stylesheet` | aucun | Votre feuille CSS. Un dossier `fonts` placé à côté est copié aussi |
 | `home` | aucun | Lien vers votre site : `{"label": "Mon site", "url": "https://…"}` |
 | `entrance` | allumé | À la première page, le livre tombe sur une table et s'ouvre. `{"desk": "table.jpg"}` pose votre propre image de table, `{"open": false}` laisse le livre fermé, `false` éteint la scène. Un clic ou une touche la coupe |
-| `invite` | allumé | Les mots « Attrapez-moi » à côté du coin qui se soulève, jusqu'à la première page tournée à la main. Votre propre texte, ou `false` |
+| `invite` | allumé | Les mots « Attrapez-moi » à côté du coin qui se soulève, jusqu'à la première page tournée à la main ; puis, sur un téléphone tenu debout, l'invitation à le tourner pour voir deux pages. Votre propre texte, ou `false` |
 | `share` | allumé | « Partager » en haut : la feuille de partage du téléphone, ou l'adresse de la page ouverte copiée. Une adresse à la place est partagée au lieu de l'adresse en cours, `false` retire le bouton |
 | `action` | aucun | Le geste que vous espérez, toujours visible en haut : `{"label": "Nous contacter", "url": "https://…"}` |
 | `ask` | texte fourni | Vos propres mots sur l'écran qu'un lien personnel ouvre d'abord. Voir plus bas |

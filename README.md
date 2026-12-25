@@ -53,7 +53,7 @@ Put them in a JSON file and pass it with `--config`. All are optional.
 | `stylesheet` | none | Your own CSS file. A `fonts` folder beside it is copied too |
 | `home` | none | Link back to your site: `{"label": "My site", "url": "https://…"}` |
 | `entrance` | on | On the first page, the book lands on a table and opens. `{"desk": "table.jpg"}` lays your own picture of a table, `{"open": false}` leaves the book closed, `false` turns the scene off. A click or a key cuts it short |
-| `invite` | on | The words "Catch me" beside the lifting corner, until a page has been turned by hand. Your own text, or `false` |
+| `invite` | on | The words "Catch me" beside the lifting corner, until a page has been turned by hand; then, on a phone held upright, the invitation to turn it and see two pages. Your own text, or `false` |
 | `share` | on | "Share" at the top: the share sheet of the phone, or the address of the open page copied. An address in its place is shared instead of the current one, `false` removes the button |
 | `action` | none | The step you hope for, always in sight at the top: `{"label": "Contact us", "url": "https://…"}` |
 | `ask` | built-in text | Your own words on the screen that a personal link opens first. See below |
