@@ -27,7 +27,7 @@ Then open http://localhost:8000. To publish, copy the folder to your web host.
 - One page at a time on a phone held upright, two pages everywhere else.
 - Zoom loads a sharper image of the page, only when someone zooms.
 - Search finds words in the whole book and frames them on the page.
-- Links inside the PDF work. Hovering over one shows a preview of the page it leads to.
+- Links inside the PDF work. Hovering over one shows a preview of the page it leads to. On a touch screen, the first touch shows the preview and the second one goes there.
 - The contents come from the bookmarks of the PDF.
 - A reader who comes back is offered the page they had reached.
 - `#page-12` in the address opens page 12, and `#page-12&q=word` also marks the word.

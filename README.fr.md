@@ -27,7 +27,7 @@ Ouvrez ensuite http://localhost:8000. Pour publier, copiez le dossier chez votre
 - Une page à la fois sur un téléphone tenu droit, deux partout ailleurs.
 - Le zoom charge une image plus fine de la page, seulement quand on zoome.
 - La recherche trouve un mot dans tout le livre et l'encadre sur la page.
-- Les liens du PDF fonctionnent. Au survol, on voit un aperçu de la page visée.
+- Les liens du PDF fonctionnent. Au survol, on voit un aperçu de la page visée. Sur un écran tactile, le premier toucher montre l'aperçu, le second y va.
 - Le sommaire vient des signets du PDF.
 - Un lecteur qui revient se voit proposer la page où il s'était arrêté.
 - `#page-12` dans l'adresse ouvre la page 12, et `#page-12&q=mot` marque aussi le mot.
