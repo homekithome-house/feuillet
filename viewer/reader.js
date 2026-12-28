@@ -17,6 +17,7 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const weight = (bytes, t) => bytes < 1e6 ? `${Math.ceil(bytes / 1e3)} ${t.kb}` : `${Math.round(bytes / 1e6)} ${t.mb}`;
 const MAX_ZOOM = 4;
+const lying = matchMedia('(orientation: landscape) and (max-height: 520px) and (pointer: coarse)');
 const NOTE = 68; // a note under the page: 24 px of air, 44 px of text
 
 class Reader {
@@ -105,7 +106,11 @@ class Reader {
     this.air = $('div', { className: 'air' }, this.canvas);
     this.lure = $('div', { className: 'lure', 'aria-hidden': 'true' }, $('span', {}, typeof book.invite === 'string' ? book.invite : t.catchMe));
     this.lure.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 44 34"><path class="aside" d="M36 2C38 18 26 27 8 26M15 19L7 26L16 32"/><path class="under" d="M4 27C20 30 31 22 32 7M25 14L32 6L39 14"/></svg>');
-    this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl, this.lure);
+    this.tilt = $('p', { className: 'tilt' });
+    this.tilt.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 34 34" aria-hidden="true"><rect x="10.5" y="4.5" width="13" height="25" rx="2.5"/></svg>');
+    this.tilt.append($('span', {}, t.tilt));
+    this.tilt.hidden = true;
+    this.stage = $('main', { className: 'stage', tabIndex: 0, 'aria-label': t.book }, this.zoomEl, this.lure, this.tilt);
     this.words = $('div', { className: 'unseen' });
     this.live = $('div', { className: 'unseen', 'aria-live': 'polite' });
 
@@ -119,8 +124,11 @@ class Reader {
       this.offer = $('div', { className: 'offer' }, this.tabs0,
         button('×', () => { this.offered = 'no'; this.offer.hidden = true; if (this.open === 'contact') this.closePanel(); this.stage.focus(); }, { className: 'dismiss', 'aria-label': t.dismiss }));
       this.offer.hidden = true;
-      this.head.append(this.offer);
     }
+    const { action } = book;
+    this.head.append($('div', { className: 'ends' }, ...[this.offer,
+      book.share !== false && (this.share = button(t.share, () => this.sharePage())),
+      action && $('a', { href: action.url, onclick: () => this.emit('action', { on: this.spread(this.page).find(Boolean), url: action.url }) }, action.label)].filter(Boolean)));
 
     this.tabs = {
       contents: button(t.contents, () => this.toggle('contents'), { 'aria-expanded': 'false' }),
@@ -162,13 +170,17 @@ class Reader {
     const pad = (s) => parseFloat(style.getPropertyValue(`padding-${s}`));
     const w = box.width - pad('left') - pad('right'), h = box.height - pad('top') - pad('bottom');
     // room for the turning leaf above the page, and for a note under a page that is alone
-    const most = Math.min(h, (pad('top') + h / 2 - 8) / (0.5 + rise(ratio)));
+    // on a phone laid on its side the book takes the whole height, and the turning leaf may pass the edge of the screen
+    this.lying = lying.matches;
+    const most = this.lying ? h : Math.min(h, (pad('top') + h / 2 - 8) / (0.5 + rise(ratio)));
     const alone = Math.min(most, h - NOTE, w / ratio), double = Math.min(most, w / 2 / ratio);
     this.single = double < alone * 0.72 && box.width < 1000;
     this.H = Math.floor(this.single ? alone : double);
     this.W = Math.round(this.H * ratio);
     this.centre = { x: pad('left') + w / 2, y: pad('top') + h / 2 };
     this.root.classList.toggle('single', this.single);
+    this.root.classList.toggle('lying', this.lying);
+    if (this.lying) try { localStorage.setItem('book-tilted', '1'); } catch { /* private window */ }
     const force = this.single ? 0 : 1;
     this.gutter = force;
     this.left.gutter.style.background = gutterCss('left', force);
@@ -205,21 +217,33 @@ class Reader {
 
   // ---- still pages -----------------------------------------------------------------------------
 
-  fill(slot, n) {
+  // `on` is the page whose links lie on top: under a lifted corner, still those of the page one reads
+  fill(slot, n, on = n) {
+    this.image(slot, n);
+    this.links(slot, on);
+  }
+
+  image(slot, n) {
     if (slot.n === n) return;
     slot.n = n;
     slot.classList.toggle('empty', !n);
     slot.sharp.removeAttribute('src');
     slot.classList.remove('is-sharp');
-    slot.over.replaceChildren();
     if (!n) { slot.still.removeAttribute('src'); return; }
+    slot.still.style.backgroundImage = `url(thumbs/${three(n)}.webp)`;
+    slot.still.src = `pages/${three(n)}.webp`;
+    slot.still.alt = `${this.t.page} ${n}`;
+  }
+
+  links(slot, n) {
+    if (slot.linked === n) return;
+    slot.linked = n;
+    slot.over.replaceChildren();
+    if (!n) return;
     // the links of a page show themselves once, not at every visit
     this.told ??= new Set();
     slot.over.classList.toggle('told', this.told.has(n));
     this.told.add(n);
-    slot.still.style.backgroundImage = `url(thumbs/${three(n)}.webp)`;
-    slot.still.src = `pages/${three(n)}.webp`;
-    slot.still.alt = `${this.t.page} ${n}`;
     if (this.book.pages[n - 1].links?.some((l) => l.page)) this.spread(this.page).forEach((p) => p && this.plate(p));
     for (const link of this.book.pages[n - 1].links || []) {
       const [x, y, w, h] = link.box;
@@ -312,6 +336,7 @@ class Reader {
 
   go(n) {
     n = clamp(Math.round(n), 1, this.count);
+    if (this.pinned) this.peek();
     this.finish();
     const same = String(this.spread(n)) === String(this.spread(this.page));
     if (same) { this.page = n; this.mark(); return; }
@@ -328,7 +353,7 @@ class Reader {
     this.release(true, hurried ? 420 : 760, easeInOut, this.H * LIFT);
   }
 
-  begin(n, gy) {
+  begin(n, gy, peel = false) {
     const now = this.spread(this.page), then = this.spread(n), ahead = n > this.page;
     const start = ahead ? now : then, end = ahead ? then : now;
     // one leaf: its front is the right page of the earlier spread, its back the left page of the later one
@@ -343,8 +368,8 @@ class Reader {
     this.leaf.prepare(this.turning.back);
     this.paint();
     this.canvas.hidden = false;
-    this.fill(this.left, start[0]);
-    this.fill(this.right, end[1]);
+    this.fill(this.left, start[0], peel ? now[0] : start[0]);
+    this.fill(this.right, end[1], peel ? now[1] : end[1]);
     this.root.classList.add('turning');
   }
 
@@ -400,7 +425,7 @@ class Reader {
     if (T) { if (T.peel && !T.out && T.way === way && T.top === top) return; if (!T.peel) return; this.finish(); }
     const n = this.neighbour(way);
     if (!n || !this.leaf || calm.matches || this.view.z > 1) return;
-    this.begin(n, top ? 0 : this.H);
+    this.begin(n, top ? 0 : this.H, true);
     Object.assign(this.turning, { peel: true, way, top, complete: false });
     this.root.classList.add('peeling');
     const reach = this.W * 0.13, S = this.turning, t0 = performance.now(), x0 = S.px;
@@ -422,6 +447,13 @@ class Reader {
 
   // the words beside the corner stay until a page has been turned by hand, or three pages in any other way
   get luring() { return this.book.invite !== false && !this.caught && this.turns < 3 && !!this.leaf && !calm.matches && !!this.neighbour(1); }
+
+  // once the first invitation has done its work, a phone held upright is invited to lie down; never again once it has
+  get tilting() {
+    if (this.book.invite === false || !this.single || this.luring || this.turns < 1 || this.turns > 8 || this.count < 3) return false;
+    if (!matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)').matches) return false;
+    try { return !localStorage.getItem('book-tilted'); } catch { return true; }
+  }
 
   // meanwhile the corner lifts by itself, three times at most: the page can be caught
   invite(wait = 1400, left = 3) {
@@ -457,14 +489,33 @@ class Reader {
     this.sign();
   }
 
-  // a reference to a page shows that page before the click
-  peek(a) {
+  // a reference to a page shows that page before the click; under a finger the preview stays, and leads to the page
+  peek(a, stay = false) {
+    this.pinned?.classList.remove('pinned');
+    this.pinned = a && stay ? a : null;
+    this.glance.classList.toggle('stays', !!this.pinned);
     this.glance.hidden = !a;
     if (!a) return;
-    const n = a.link.page, r = a.getBoundingClientRect(), w = 132, h = w / this.book.pages[n - 1].ratio;
-    this.glance.replaceChildren($('img', { alt: '', src: `thumbs/${three(n)}.webp` }), $('span', {}, `${this.t.page} ${n}`));
+    const n = a.link.page, r = a.getBoundingClientRect(), { ratio } = this.book.pages[n - 1];
+    // a phone on its side, under the bars of its browser, leaves little height: the preview shrinks to stay whole
+    const w = stay ? Math.min(160, Math.max(84, Math.floor((innerHeight - 106) * ratio))) : 132, h = w / ratio;
+    const image = $('img', { alt: '', src: `${stay ? 'pages' : 'thumbs'}/${three(n)}.webp` });
+    if (stay) {
+      image.style.cssText = `aspect-ratio:${ratio};background:url(thumbs/${three(n)}.webp) center/100% 100%`;
+      a.classList.add('pinned');
+      this.live.textContent = this.t.goTo(n);
+    }
+    this.glance.replaceChildren(image, $('span', {}, w > 139 ? this.t.goTo(n) : `${this.t.page} ${n}`));
     const { x, y } = this.clearing(r, w, h + 34);
     this.glance.style.cssText = `width:${w}px;left:${x}px;top:${y}px`;
+  }
+
+  follow(a) {
+    this.emit('link', { on: a.closest('.page').linked, ...a.link });
+    if (!a.link.page) return;
+    if (this.pinned) this.peek();
+    if (this.view.z > 1) this.unzoom();
+    this.go(a.link.page);
   }
 
   // the emptiest place for a w x h note near the zone r: beside it, above, below, or off the page
@@ -488,6 +539,7 @@ class Reader {
   // how much is printed under a rectangle of the screen, read on the thumbnails: 0 for plain paper
   ink(x, y, w, h) {
     let worst = 0;
+    if (this.view.z > 1) return worst; // the thumbnails no longer lie under the enlarged page
     for (const s of [this.left, this.right]) {
       const at = s.n && this.plate(s.n);
       if (!at) continue;
@@ -570,6 +622,15 @@ class Reader {
     // position relative to the spine
     const inBook = (p) => ({ x: p.x - this.centre.x - this.shift, y: p.y - this.top });
 
+    // a finger has no hover: its first touch on a reference shows the page, the second one goes, a touch elsewhere only closes
+    let finger = false, shut = false;
+    this.root.addEventListener('pointerdown', (e) => {
+      finger = e.pointerType !== 'mouse';
+      shut = !!this.pinned && !this.glance.contains(e.target) && !this.pinned.contains(e.target);
+      if (shut) this.peek();
+    }, true);
+    this.glance.addEventListener('click', () => { if (this.pinned) this.follow(this.pinned); });
+
     stage.addEventListener('pointerdown', (e) => {
       if (e.button) return;
       this.closePanel();
@@ -581,8 +642,9 @@ class Reader {
         const [a, b] = [...held.values()];
         pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: this.view.z };
         press = null;
+        if (this.pinned) this.peek();
       } else if (held.size === 1) {
-        press = { p, last: p, time: performance.now(), touch: e.pointerType !== 'mouse', link: e.target.closest?.('a'), v: 0 };
+        press = { p, last: p, time: performance.now(), touch: e.pointerType !== 'mouse', link: e.target.closest?.('a'), shut, v: 0 };
       }
     });
 
@@ -600,6 +662,7 @@ class Reader {
       const dx = p.x - press.p.x, dy = p.y - press.p.y;
       if (!press.drag && !press.pan && Math.hypot(dx, dy) > 7) {
         stage.setPointerCapture?.(e.pointerId);
+        if (this.pinned) this.peek();
         if (this.view.z > 1) press.pan = true;
         else if (Math.abs(dx) > Math.abs(dy) * 0.6) this.grab(press, dx < 0 ? 1 : -1, inBook(press.p));
         else press.pan = true;
@@ -638,7 +701,7 @@ class Reader {
         return;
       }
       if (was.pan) { this.muteClick = performance.now(); return; }
-      if (was.link) return;
+      if (was.link || was.shut) return;
       const p = at(e), q = inBook(p);
       const half = this.single ? this.W : (this.spread(this.page)[1] ? this.W : 0);
       const min = this.single ? 0 : (this.spread(this.page)[0] ? -this.W : 0);
@@ -653,7 +716,10 @@ class Reader {
           if (this.view.z > 1) this.unzoom(); else this.zoomAt(2.5, p.x, p.y, true);
         } else {
           lastTap = now;
-          tapTimer = setTimeout(() => this.root.classList.toggle('quiet'), 330);
+          tapTimer = setTimeout(() => {
+            // the bars cover a lying book: they leave again by themselves
+            if (this.lying && this.root.classList.contains('quiet')) this.wake(true); else this.root.classList.toggle('quiet');
+          }, 330);
         }
       } else if (this.view.z > 1) this.unzoom();
       else if (!inside) { if (q.x > half) this.step(1); else if (q.x < min) this.step(-1); }
@@ -668,8 +734,10 @@ class Reader {
       const a = e.target.closest('a');
       if (!a) return;
       if (performance.now() - (this.muteClick || 0) < 60) { e.preventDefault(); return; }
-      this.emit('link', { on: a.closest('.page').n, ...a.link });
-      if (a.link.page) { e.preventDefault(); if (this.view.z > 1) this.unzoom(); this.go(a.link.page); }
+      if (a.link.page) e.preventDefault();
+      // e.detail is 0 when a key follows the link
+      if (a.link.page && finger && e.detail && this.pinned !== a) this.peek(a, true);
+      else this.follow(a);
     }, true);
 
     stage.addEventListener('wheel', (e) => {
@@ -696,7 +764,7 @@ class Reader {
         ' ': () => this.step(e.shiftKey ? -1 : 1), Home: () => this.go(1), End: () => this.go(this.count),
         '+': () => this.zoomBy(1.5), '=': () => this.zoomBy(1.5), '-': () => this.zoomBy(1 / 1.5), 0: () => this.unzoom(),
         f: () => this.fullscreen(), t: () => this.toggle('text'),
-        Escape: () => (this.panel.hidden ? this.unzoom() : this.closePanel(true)),
+        Escape: () => (this.pinned ? this.peek() : this.panel.hidden ? this.unzoom() : this.closePanel(true)),
       }[e.key];
       if (!act || (e.key === ' ' && onButton)) return;
       e.preventDefault();
@@ -719,8 +787,8 @@ class Reader {
       this.full.textContent = document.fullscreenElement ? this.t.exitFullscreen : this.t.fullscreen;
     });
     document.addEventListener('mouseleave', () => this.unpeel());
-    stage.addEventListener('focusin', (e) => this.peek(e.target.link?.page && e.target.matches(':focus-visible') ? e.target : null));
-    stage.addEventListener('focusout', () => this.peek());
+    stage.addEventListener('focusin', (e) => this.pinned || this.peek(e.target.link?.page && e.target.matches(':focus-visible') ? e.target : null));
+    stage.addEventListener('focusout', () => this.pinned || this.peek());
     this.applyZoom();
     this.wake(true);
   }
@@ -775,6 +843,18 @@ class Reader {
 
   fullscreen() {
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+
+  // the address of the open page: the share sheet of a phone, the clipboard elsewhere
+  async sharePage() {
+    const { t } = this, page = this.spread(this.page).find(Boolean);
+    const url = (typeof this.book.share === 'string' ? this.book.share : location.origin + location.pathname) + (this.book.measure ? `?s=${t.shareTag}` : '') + (page > 1 ? `#page-${page}` : '');
+    const say = (words) => { this.share.textContent = this.live.textContent = words; clearTimeout(this.said); this.said = setTimeout(() => { this.share.textContent = t.share; }, 2400); };
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: document.title, url });
+      else { await navigator.clipboard.writeText(url); say(t.copied); }
+      this.emit('share', { on: page });
+    } catch (error) { if (error?.name !== 'AbortError') say(t.notCopied); }
   }
 
   fromHash() {
@@ -839,6 +919,8 @@ class Reader {
     const edge = x + this.shift + this.W, margin = this.box.width - edge;
     const room = this.single ? this.box.height - foot > 96 && !this.restLift(this.page) : margin > this.lure.firstChild.offsetWidth + 34;
     this.lure.hidden = !this.luring || !room || !!this.back?.isConnected; // one invitation at a time
+    this.tilt.hidden = !this.tilting || this.box.height - foot < 92 || !!this.restLift(this.page) || !!this.back?.isConnected;
+    this.tilt.style.top = `${foot + clamp((this.box.height - foot - 92) / 2, 0, 14)}px`;
     this.lureAt = this.shift;
     this.lure.style.cssText = this.single ? `right:${Math.max(4, margin - 4)}px;top:${foot + 2}px` : `left:${edge + 18}px;bottom:${this.box.height - foot - 4}px`;
   }
@@ -890,7 +972,7 @@ class Reader {
       send.disabled = true;
       status.textContent = '';
       try {
-        const answer = await fetch(c.url, { method: 'POST', credentials: 'omit', body: JSON.stringify({ name: name.lastChild.value, reach: reach.lastChild.value, website: trap.value, agreed: agree.checked, token: this.measure?.token || new URLSearchParams(location.search).get('c') }) });
+        const answer = await fetch(c.url, { method: 'POST', credentials: 'omit', body: JSON.stringify({ name: name.lastChild.value, reach: reach.lastChild.value, website: trap.value, agreed: agree.checked, token: this.measure?.token }) });
         if (answer.status === 422) { status.textContent = t.checkReach; reach.lastChild.focus(); return; }
         if (!answer.ok) throw new Error(answer.status);
         this.offered = 'yes';
@@ -976,15 +1058,36 @@ class Reader {
   }
 }
 
+// A personal link says who reads. Nothing is sent, and nobody is named, before this reader agrees.
+const agree = (root, book) => new Promise((done) => {
+  const t = STRINGS[book.lang.slice(0, 2)] || STRINGS.en;
+  for (const [k, v] of Object.entries(book.theme || {})) root.style.setProperty(`--${k}`, v);
+  root.className = 'reader';
+  const answer = (yes) => () => { box.remove(); done(yes); };
+  const box = $('section', { className: 'ask', role: 'dialog', 'aria-labelledby': 'ask', tabIndex: -1 }, $('h1', {}, ...book.title.split(/(?<=,) /).flatMap((part) => [$('span', {}, part), ' '])), $('p', { id: 'ask' }, book.ask || t.ask),
+    $('div', {}, $('button', { type: 'button', onclick: answer(true) }, t.agree), $('button', { type: 'button', onclick: answer(false) }, t.refuse)));
+  root.append(box);
+  box.focus();
+});
+
 const root = document.getElementById('reader');
 try {
   const answer = await fetch('book.json');
   if (!answer.ok) throw new Error(answer.status);
-  window.book = new Reader(root, await answer.json());
-  const { measure } = window.book.book;
-  // a reader who asks not to be followed is not measured
-  if (measure && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1') {
-    import('./measure.js').then(({ Measure }) => { window.book.measure = new Measure(window.book, measure); }, () => {});
+  const data = await answer.json(), { measure } = data;
+  // a reader who asks not to be followed is not measured: by the browser, or by a button on your site that stores this word
+  let refused = navigator.globalPrivacyControl || navigator.doNotTrack === '1';
+  try { refused ||= localStorage.getItem('feuillet-measure') === 'off'; } catch { /* storage closed */ }
+  // "#c=…": this part of an address is never sent to a server; it leaves the bar at once, so a copied address names nobody
+  const token = location.hash.match(/[#&]c=([\w-]{22})(?:&|$)/)?.[1];
+  if (token) history.replaceState(null, '', location.pathname + location.search);
+  if (token && measure && !refused && !await agree(root, data)) {
+    refused = true;
+    try { localStorage.setItem('feuillet-measure', 'off'); } catch { /* storage closed */ }
+  }
+  window.book = new Reader(root, data);
+  if (measure && !refused) {
+    import('./measure.js').then(({ Measure }) => { window.book.measure = new Measure(window.book, measure, token); }, () => {});
   }
 } catch (error) {
   console.error(error);

@@ -58,7 +58,7 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 /* links of the document: framed on hover, on focus, and for a moment when the page opens */
 .over a { position: absolute; border-radius: 2px; }
 .over a::before { content: ''; position: absolute; inset: -3px -5px; border: 1px solid var(--ink); border-radius: 3px; opacity: 0; transition: opacity .2s; animation: tell 1.2s .35s ease-out; }
-.over a:hover::before, .over a:focus-visible::before { opacity: 1; }
+.over a:hover::before, .over a:focus-visible::before, .over a.pinned::before { opacity: 1; }
 .over a:focus-visible { outline: none; }
 .over a:focus-visible::before { border-width: 2px; }
 .turning .over a::before, .told a::before { animation: none; }
@@ -77,7 +77,10 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 
 .head { position: absolute; z-index: 1; left: 0; right: 0; top: 0; padding: 17px 24px 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
 .head a, .head span { pointer-events: auto; text-decoration: none; }
-.head .offer { position: absolute; right: 24px; top: 6px; display: flex; align-items: center; letter-spacing: 0; text-transform: none; pointer-events: auto; animation: soft .6s ease-out; }
+.head .ends { position: absolute; right: 12px; top: 5px; display: flex; align-items: center; font-size: var(--label-size); letter-spacing: 0; text-transform: none; pointer-events: auto; }
+.ends button, .ends a { height: 44px; padding: 0 12px; display: inline-flex; align-items: center; white-space: nowrap; }
+.ends button:hover { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.head .offer { display: flex; align-items: center; animation: soft .6s ease-out; }
 .offer[hidden] { display: none; }
 .offer button { padding: 10px 6px; font-size: var(--label-size); }
 .offer button:first-child { text-decoration: underline; text-underline-offset: 5px; }
@@ -180,14 +183,26 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 .single .lure .under { display: inline; }
 .single .lure { display: flex; align-items: flex-end; gap: 4px; padding: 0 0 12px 24px; }
 .single .lure svg { margin: 0; }
+.tilt { position: absolute; left: 0; right: 0; margin: 0; display: flex; justify-content: center; align-items: center; gap: 6px; font: 400 min(17px, 4.5vw)/1.2 var(--display); white-space: nowrap; pointer-events: none; animation: soft .6s ease-out; }
+.tilt svg { flex: none; width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.4; animation: tilt 3.2s .8s ease-in-out 3 both; }
+@keyframes tilt { 0%, 20% { transform: none; } 55%, 80% { transform: rotate(-90deg); } 100% { transform: none; } }
+.is-zoomed .tilt, .turning .tilt { opacity: 0; }
 .is-zoomed .lure, .turning:not(.peeling) .lure { opacity: 0; pointer-events: none; }
 .glance { position: absolute; z-index: 1; padding: 6px 6px 0; background: var(--panel); box-shadow: 0 10px 30px -8px rgba(40, 32, 20, .5); pointer-events: none; text-align: center; animation: soft .18s ease-out; }
 .glance img { display: block; width: 100%; }
 .glance span { display: block; padding: 5px 0 6px; font-size: 13px; }
+.glance.stays { pointer-events: auto; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.glance.stays span { font-size: 14px; white-space: nowrap; }
 .reader .back { position: absolute; height: 44px; font-size: 15px; text-align: left; white-space: nowrap; text-decoration: underline; text-underline-offset: 5px; }
 .reader .back:hover { text-decoration-thickness: 2px; }
 
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre-line; }
+.ask { position: absolute; inset: 0; margin: auto; width: min(100% - 48px, 30em); height: fit-content; line-height: 1.55; outline: none; }
+.ask h1 { font: 400 30px/1.2 var(--display); margin: 0 0 16px; }
+.ask h1 span { display: inline-block; } /* a long title breaks after its comma */
+.ask p { margin: 0 0 28px; }
+.ask div { display: flex; flex-wrap: wrap; gap: 12px; }
+.ask button { flex: 1 0 9em; min-height: 48px; border: 1px solid var(--ink); }
 .failed { margin: 30vh auto 0; text-align: center; }
 
 /* ---- phone ---- */
@@ -195,6 +210,9 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
   .stage { padding: 44px 0 calc(60px + env(safe-area-inset-bottom)); }
   .side { display: none; }
   .head { padding: 13px 18px 0; }
+  .head .ends { right: 8px; top: 0; }
+  .ends button, .ends a { padding: 0 10px; }
+  .head:has(.offer:not([hidden])) > :first-child { visibility: hidden; } /* no room for both: the offer takes the place of the name */
   .bar { height: calc(56px + env(safe-area-inset-bottom)); padding: 0 6px env(safe-area-inset-bottom); display: flex; justify-content: space-between; }
   .bar button { padding: 0 10px; }
   .bar .sign, .bar .full, .bar .pdf, .bar .wide { display: none; }
@@ -205,4 +223,16 @@ html, body { margin: 0; height: 100%; overscroll-behavior: none; }
   .pages.panel .of-1 .pair img { width: 100%; }
 }
 @media (max-height: 520px) and (min-width: 761px) { .stage { padding: 10px 60px 58px; } .head { display: none; } }
+/* ---- phone on its side: the book takes the whole height, the bars pass over it and leave ---- */
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .stage { padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); }
+  .side { display: none; }
+  .head { display: block; height: 44px; padding: 13px max(18px, env(safe-area-inset-left)) 0; background: var(--ground); }
+  .head .ends { right: max(8px, env(safe-area-inset-right)); top: 0; }
+  .bar { height: 48px; padding: 0 max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left)); background: var(--ground); z-index: 1; }
+  .entering .head, .entering .bar { opacity: 0; }
+  .quiet .head, .quiet .head * { pointer-events: none; }
+  .panel, .panel.pages { bottom: 48px; }
+  .panel-head { padding-top: 14px; }
+}
 @media (prefers-reduced-motion: reduce) { .reader *, .reader *::before { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
